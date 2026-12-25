@@ -64,6 +64,7 @@ function ask({ title, text, message, reply }) {
 }
 
 export const unlock = () => ask({ title: 'Bearbeiten entsperren', message: { t: 'login' }, reply: 'login' });
+export const confirmFullscreen = () => ask({ title: 'Vollbild beenden', text: 'Bitte PIN oder Muster eingeben.', message: { t: 'verify' }, reply: 'verify' });
 export const confirmExtend = (minutes) => ask({ title: `Um ${minutes} Minuten verlängern`, text: 'Zur Bestätigung bitte PIN oder Muster eingeben.', message: { t: 'extend' }, reply: 'extend' });
 
 /** Full-screen gate for devices that need the access key or are not released. */

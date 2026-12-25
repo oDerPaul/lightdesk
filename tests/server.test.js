@@ -11,6 +11,7 @@ import { App } from '../server/app.js';
 import { buildArtDmx } from '../server/artnet.js';
 import { Gatekeeper, assertSecret, defaultAuth } from '../server/auth.js';
 import { broadcastOf, networks, resolveOutput } from '../server/network.js';
+import { POINTS } from '../server/history.js';
 import { createServer } from '../server/http.js';
 import { parseSettings, parseShow, patchConflicts } from '../server/schema.js';
 import { Store } from '../server/store.js';
@@ -284,4 +285,22 @@ test('Netzwerkkarte: Broadcast aus der Subnetzmaske, fehlende Karte legt die Aus
   assert.equal(resolveOutput({ targets: ['auto'], bindIp: '' }, nets).targets[0], '255.255.255.255');
   const moved = resolveOutput({ targets: ['192.168.200.20'], bindIp: '10.0.0.5' }, nets); assert.equal(moved.bindIp, ''); assert.deepEqual(moved.targets, ['192.168.200.20']); assert.match(moved.warning, /10\.0\.0\.5/);
   assert.deepEqual(parseSettings().artnet.targets, ['auto']);
+});
+
+test('BPM-Verlauf: begrenzt, gemittelt, kommt bei jeder Station an', async (t) => {
+  const { app, port } = await start(t);
+  for (let i = 0; i < POINTS + 5; i++) { app.history.addEnergy(0.2); app.history.addEnergy(0.6); app.history.close({ bpm: 120.04 + i, calm: i % 2 === 0, heard: true }); }
+  assert.equal(app.history.points.length, POINTS); assert.deepEqual(app.history.points[0], [125, 0.4, 0, 1]);
+  const s = await station(port); const first = s.log.find((m) => m.t === 'history') ?? await s.next((m) => m.t === 'history');
+  assert.equal(first.points.length, POINTS);
+  const next = s.next((m) => m.t === 'hist'); app.recordHistory(); assert.equal((await next).p[3], 0);
+  s.ws.close();
+});
+
+test('PIN bestätigen (Vollbild beenden) schaltet das Bearbeiten nicht frei', async (t) => {
+  const { port } = await start(t); const s = await station(port);
+  const ask = async (secret) => { const p = s.next((m) => m.t === 'verify'); s.send({ t: 'verify', secret }); return (await p).ok; };
+  assert.equal(await ask('0000'), false); assert.equal(await ask('1234'), true);
+  assert.equal((await s.edit({ op: 'touch' })).ok, false);
+  s.ws.close();
 });

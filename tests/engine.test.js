@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { foldTempo } from '../server/genre.js';
+import { lightLevel } from '../server/effects.js';
 import { parseShow } from '../server/schema.js';
 import { Schedule } from '../server/schedule.js';
 import { parseSchedule, parseStageLook } from '../server/schema.js';
@@ -92,8 +94,8 @@ test('Lauflicht wandert von vorne nach hinten im Takt', () => {
   assert.deepEqual(order.slice(i, i + 5), [0, 1, 2, 3, 0]);
 });
 
-test('Overlay färbt Washer, lässt Heads unberührt und läuft ab', () => {
-  const r = rig();
+test('Overlay ohne Heads färbt Washer, lässt Heads unberührt und läuft ab', () => {
+  const r = rig({ change: (x) => { x.overlays.find((o) => o.id === 'warmweiss').includeHeads = false; } });
   r.engine.setProgram('faecher'); r.run(3);
   const wheel = r.dmx('h-a1', COLOR);
   r.engine.setOverlay('warmweiss'); r.run(2);
@@ -353,4 +355,179 @@ test('Zustandswechsel springen nirgends, auch in beliebiger Folge', () => {
       () => r.engine.setClosed(rnd(2) ? { mode: 'cleaning', items: [] } : null, { fadeMs: 5000 })][rnd(7)]();
     r.run(0.2 + rnd(30) / 10, () => { const p = HEADS.map((id) => r.engine.heads.get(id).pan.pos); if (last) p.forEach((x, k) => assert.ok(Math.abs(x - last[k]) < 3.9)); last = p; });
   }
+});
+
+const washRgb = (r, id) => [0, 1, 2].map((i) => r.dmx(id, i));
+
+test('Farb-Pool: Pool-Programme nutzen nur aktive Farben, feste Programme bleiben unberührt', () => {
+  const r = rig({ runtime: { pool: ['rot'] } });
+  const only = (check, seconds = 12) => r.run(seconds, () => { for (const id of WASHERS) { const [R, G, B] = washRgb(r, id); if (R + G + B > 40) check(R, G, B); } });
+  r.engine.setProgram('w-schachbrett'); r.run(6);
+  only((R, G, B) => assert.ok(R > 5 * Math.max(G, B, 1), 'nur Rot erlaubt'));
+  r.engine.setPool('blau', true); r.engine.setPool('rot', false); r.run(2);
+  only((R, G, B) => assert.ok(B > 5 * Math.max(R, 1), 'nur Blau erlaubt'));
+  r.engine.setPool('blau', false); assert.deepEqual(r.engine.state().pool, ['blau'], 'die letzte Farbe bleibt an');
+  r.engine.setPool('unbekannt', true); assert.deepEqual(r.engine.state().pool, ['blau']);
+  r.engine.setPool('weiss', true); r.run(2);
+  const seen = new Set(); only((R, G, B) => seen.add(R > 200 ? 'weiss' : R < 30 ? 'blau' : 'mix')); assert.ok(seen.has('weiss') && seen.has('blau'));
+  r.engine.setProgram('feuer'); r.run(6);
+  only((R, G, B) => assert.ok(R > B, 'Feuer bleibt rot'));
+});
+
+test('Farb-Override färbt alles inklusive Heads und springt nach der Zeit zurück', () => {
+  const r = rig({ runtime: { pool: ['blau'] } });
+  r.engine.setProgram('kreise'); r.run(8);
+  const wheel = r.dmx('h-a1', COLOR);
+  r.engine.setOverlay('rot'); r.run(2);
+  assert.notEqual(r.dmx('h-a1', COLOR), wheel);
+  r.run(5, () => { for (const id of WASHERS) { const [R, , B] = washRgb(r, id); assert.ok(R >= B); } });
+  r.run(15);
+  assert.equal(r.engine.state().overlay, null); assert.equal(r.dmx('h-a1', COLOR), wheel);
+});
+
+test('Bereiche: nur Washer, nur Heads und Weiß halten, was sie versprechen', () => {
+  const r = rig();
+  for (const p of r.engine.show.programs) {
+    if (p.category === 'combo') continue;
+    r.engine.setProgram(p.id); r.run(6);
+    let washers = 0; let heads = 0;
+    r.run(20, () => {
+      for (const id of WASHERS) { const c = washRgb(r, id); washers = Math.max(washers, ...c); if (p.category === 'white') assert.ok(Math.max(...c) - Math.min(...c) < 50, `${p.name} ist nicht weiß`); }
+      for (const id of HEADS) heads = Math.max(heads, r.dmx(id, DIM));
+    });
+    if (p.category === 'wash') { assert.ok(washers > 200, p.name); assert.equal(heads, 0, p.name); }
+    if (p.category === 'heads') { assert.equal(washers, 0, p.name); assert.ok(heads > 150, p.name); }
+  }
+});
+
+test('Einzelblitze treffen je Beat genau eine Lampe, nie zweimal dieselbe', () => {
+  const l = { type: 'accent', direction: 'front-back', beats: 1, tail: 0.5, min: 0 };
+  let last = -1;
+  for (let beat = 0; beat < 300; beat++) {
+    const on = Array.from({ length: 16 }, (_, i) => i).filter((i) => lightLevel(l, { i, n: 16, row: 0, rows: 4, rail: 0, rails: 4 }, beat + 0.01) > 0.5);
+    assert.equal(on.length, 1); assert.notEqual(on[0], last); last = on[0];
+  }
+});
+
+test('Diagonal-Sweep läuft von Ecke zu Ecke', () => {
+  const l = { type: 'chase', direction: 'diagonal', beats: 1, tail: 0, min: 0 };
+  for (let step = 0; step < 7; step++) for (let row = 0; row < 4; row++) for (let rail = 0; rail < 4; rail++) assert.equal(lightLevel(l, { row, rail, rows: 4, rails: 4 }, step + 0.5), row + rail === step ? 1 : 0);
+});
+
+test('Programme: alte Shows ohne Bereich bleiben gültig, Bereiche sind begrenzt', () => {
+  const s = preset(); s.programs = s.programs.slice(0, 3).map(({ category: _c, ...p }) => { delete p.wash.colorSource; return p; });
+  const p = parseShow(s).programs[0]; assert.equal(p.category, 'combo'); assert.equal(p.wash.colorSource, 'fixed');
+  s.programs = Array.from({ length: 13 }, (_, i) => ({ id: `p${i}`, name: 'x' })); assert.throws(() => parseShow(s), /höchstens 12/);
+});
+
+const bright = (r, ids, off, min) => ids.filter((id) => (off === null ? lit(r, id) : r.dmx(id, off)) >= min).length;
+
+test('Ruhephase dünnt aus: rotes Grundlicht, wenige weiße Beams, lange Pause fast dunkel, Drop auf voller Fläche', () => {
+  const r = rig({ settings: { calm: { breakSeconds: 12 } } });
+  r.engine.setProgram('sommer'); music(r, 8, true);
+  music(r, 11, false);
+  assert.equal(r.engine.state().calm, true);
+  assert.equal(bright(r, HEADS, DIM, 30), 2, 'zwei Beams'); assert.equal(bright(r, HEADS, DIM, 1), 2);
+  for (const id of WASHERS) { const [R, G, B] = washRgb(r, id); assert.ok(R > 20 && R < 70 && G < 12 && B < 12, `${id} schwach rot: ${R},${G},${B}`); }
+  music(r, 16, false);
+  assert.equal(bright(r, HEADS, DIM, 30), 1, 'ein Beam beim DJ'); assert.ok(HEADS.filter((id) => r.dmx(id, DIM) > 30).every((id) => id.endsWith('3')));
+  assert.ok(WASHERS.every((id) => lit(r, id) < 15));
+  music(r, 2, true);
+  assert.equal(r.engine.state().calm, false);
+  assert.equal(bright(r, HEADS, DIM, 150), HEADS.length); assert.equal(bright(r, WASHERS, null, 150), WASHERS.length);
+});
+
+test('Ruhephase schaltet nichts ein, was das Programm auslässt', () => {
+  const r = rig(); r.engine.setProgram('w-diagonal'); music(r, 8, true); music(r, 14, false);
+  assert.equal(r.engine.state().calm, true); assert.equal(bright(r, HEADS, DIM, 1), 0);
+});
+
+test('Washer und Heads getrennt: eigenes Programm, eigener Override, eigener Dimmer', () => {
+  const r = rig();
+  r.engine.setProgram('feuer'); r.run(6);
+  r.engine.setProgram('x-beams', 'heads'); r.run(6);
+  assert.deepEqual([r.engine.state().program, r.engine.state().headProgram], ['feuer', 'x-beams']);
+  assert.ok(bright(r, WASHERS, null, 30) > 0); assert.ok(bright(r, HEADS, DIM, 50) > 0);
+  r.engine.setAutoMix(true); r.run(70);
+  assert.equal(r.engine.state().headProgram, 'x-beams', 'gehaltene Heads bleiben'); assert.notEqual(r.engine.state().program, 'feuer');
+  r.engine.setAutoMix(false); r.engine.setProgram('deep-blue'); r.run(6);
+  assert.equal(r.engine.state().headProgram, 'deep-blue'); assert.deepEqual(r.engine.state().held, { wash: false, heads: false });
+  r.engine.setOverlay('rot', 'wash'); r.run(2); assert.deepEqual(r.engine.state().overlays, { wash: 'rot', heads: null });
+  r.engine.setOverlay('weiss', 'heads'); r.run(2); assert.deepEqual(r.engine.state().overlays, { wash: 'rot', heads: 'weiss' });
+  r.run(20); assert.deepEqual(r.engine.state().overlays, { wash: null, heads: null });
+  r.engine.setLayerMaster('heads', 0); r.run(1); assert.equal(bright(r, HEADS, DIM, 1), 0); assert.ok(bright(r, WASHERS, null, 20) > 0);
+  r.engine.setLayerMaster('heads', 1); r.engine.setLayerMaster('wash', 0); r.run(1); assert.equal(bright(r, WASHERS, null, 1), 0); assert.ok(bright(r, HEADS, DIM, 50) > 0);
+});
+
+test('Pause friert eine Ebene ein, die andere läuft weiter', () => {
+  const r = rig(); r.engine.setProgram('beat-punkte'); r.run(8);
+  r.engine.setPause('heads', true); r.run(3);
+  const still = HEADS.map((id) => [r.dmx(id, PAN), r.dmx(id, TILT), r.dmx(id, DIM)].join());
+  const seen = new Set();
+  r.run(10, () => { seen.add(WASHERS.map((id) => lit(r, id) > 100).join()); assert.deepEqual(HEADS.map((id) => [r.dmx(id, PAN), r.dmx(id, TILT), r.dmx(id, DIM)].join()), still); });
+  assert.ok(seen.size > 1, 'Washer laufen');
+  r.engine.setPause('heads', false); r.run(6); assert.notDeepEqual(HEADS.map((id) => [r.dmx(id, PAN), r.dmx(id, TILT), r.dmx(id, DIM)].join()), still);
+});
+
+test('Farben wechseln in Phrasen, nicht auf jeden Schlag', () => {
+  const r = rig(); r.engine.setProgram('red-blue'); r.run(6);
+  let last = null; const changes = []; let i = 0;
+  r.run(60, () => { i++; const [R, , B] = washRgb(r, 'w-a1'); const now = R > 2 * B ? 'rot' : B > 2 * R ? 'blau' : last; if (last && now !== last) changes.push(i / 40); last = now; });
+  assert.ok(changes.length >= 3 && changes.length <= 4, `${changes.length} Wechsel`);
+  for (let k = 1; k < changes.length; k++) assert.ok(Math.abs(changes[k] - changes[k - 1] - 16) < 0.6, 'alle 32 Beats');
+});
+
+/** Music with a given tempo, kicks per beat and bass amount. */
+function style(r, seconds, { bpm, kicks, bass }) {
+  let next = 0; let beat = 0; let t = 0;
+  r.run(seconds, (u, i) => {
+    t += 0.025;
+    if (i % 3 === 0) r.engine.audioLevel({ bass, energy: 0.8, silent: false });
+    if (t >= next) { next += 60 / bpm / kicks; r.engine.audioKick(); }
+    if (t >= beat) { beat += 60 / bpm; r.engine.audioBeat(bpm); }
+  });
+}
+
+test('Auto-Genre erkennt den Stil, auch bei halbem Tempo, und schaltet nicht hektisch', () => {
+  for (const [want, s] of [['house', { bpm: 126, kicks: 1, bass: 0.7 }], ['hardtekk', { bpm: 170, kicks: 1, bass: 0.8 }], ['dnb-neuro', { bpm: 174, kicks: 0.6, bass: 0.8 }], ['dnb-chill', { bpm: 172, kicks: 0.6, bass: 0.4 }], ['dnb-neuro', { bpm: 87, kicks: 1.2, bass: 0.8 }], ['mix', { bpm: 105, kicks: 1, bass: 0.7 }]]) {
+    const r = rig(); r.engine.setGenreAuto(true); if (want === 'mix') { r.engine.genreId = 'house'; }
+    style(r, 60, s); assert.equal(r.engine.state().genre, want, JSON.stringify([s, r.engine.music()]));
+  }
+  const r = rig(); r.engine.setGenreAuto(true); let changes = 0; let last = r.engine.genreId;
+  for (let i = 0; i < 20; i++) { style(r, 8, i % 2 ? { bpm: 126, kicks: 1, bass: 0.7 } : { bpm: 172, kicks: 1, bass: 0.8 }); if (r.engine.genreId !== last) { changes++; last = r.engine.genreId; } }
+  assert.ok(changes <= 3, `${changes} Wechsel in 160 s`);
+  r.engine.setGenre('dnb-chill'); assert.equal(r.engine.state().genreAuto, false, 'Handwahl schaltet die Automatik ab');
+  style(r, 60, { bpm: 126, kicks: 1, bass: 0.7 }); assert.equal(r.engine.state().genre, 'dnb-chill');
+});
+
+test('Halbes und doppeltes Tempo werden auf den Bereich des Genres gefaltet', () => {
+  const a = { minBpm: 145, maxBpm: 200 };
+  assert.deepEqual([170, 85, 126, 340].map((b) => foldTempo(b, a)), [1, 2, 1, 0.5]); assert.equal(foldTempo(85, null), 1);
+});
+
+test('Genre wählt passende Programme und eigene Ruhephasen; Auto-Mix bleibt darin', () => {
+  const r = rig(); r.engine.setGenre('dnb-neuro');
+  assert.equal(r.engine.state().program, 'dnb-neuro'); assert.equal(r.engine.calm.motionSpeed, 0); assert.equal(r.engine.calm.beams, 2);
+  r.engine.setAutoMix(true); const allowed = r.engine.genre.programs;
+  for (let i = 0; i < 5; i++) { r.run(66); assert.ok(allowed.includes(r.engine.state().program)); }
+  r.engine.setProgram('feuer'); assert.equal(r.engine.state().program, 'feuer', 'der DJ darf trotzdem alles wählen');
+  r.engine.setGenre('mix'); assert.equal(r.engine.calm.motionSpeed, r.engine.settings.calm.motionSpeed);
+});
+
+test('Peak hebt das Licht an und endet von selbst', () => {
+  const r = rig(); r.engine.setGenre('house'); r.engine.setProgram('deep-red'); r.run(10);
+  const sum = () => { let s = 0; r.run(4, () => { for (const id of WASHERS) s += lit(r, id); }); return s; };
+  const before = sum(); r.engine.setPeak(true); r.run(3); assert.ok(sum() > before * 1.3); r.run(20);
+  assert.equal(r.engine.state().peak, null);
+});
+
+test('Automatische Akzente: nur kurz, mit Abstand, nie in Ruhephasen und abschaltbar', () => {
+  const count = (settings) => {
+    const r = rig({ settings }); r.engine.setGenre('hardtekk'); let on = 0; let bursts = 0; let was = false; let longest = 0; let len = 0;
+    const watch = () => { const a = Boolean(r.engine.accent); if (a) { on++; len++; assert.equal(r.engine.calmActive, false); } else len = 0; longest = Math.max(longest, len); if (a && !was) bursts++; was = a; };
+    music(r, 60, true, watch); music(r, 10, false, watch); music(r, 5, true, watch);
+    return { bursts, longest: longest * 25 };
+  };
+  const a = count({}); assert.ok(a.bursts >= 3 && a.bursts <= 6, JSON.stringify(a)); assert.ok(a.longest <= 1025);
+  assert.equal(count({ accents: false }).bursts, 0);
 });

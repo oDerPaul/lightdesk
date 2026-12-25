@@ -1,9 +1,9 @@
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const FADERS = ['master', 'stageMaster', 'speed'];
-export const BUTTONS = ['program', 'overlay', 'special', 'mood', 'cuePrev', 'cueNext', 'tap', 'autoMix', 'stageMode'];
-const WITH_TARGET = ['program', 'overlay', 'special', 'mood'];
+export const FADERS = ['master', 'washMaster', 'headMaster', 'stageMaster', 'speed'];
+export const BUTTONS = ['program', 'overlay', 'pool', 'genre', 'special', 'mood', 'cuePrev', 'cueNext', 'tap', 'autoMix', 'pauseWash', 'pauseHeads', 'peak', 'genreAuto', 'stageMode'];
+const WITH_TARGET = ['program', 'overlay', 'pool', 'genre', 'special', 'mood'];
 
 export function parseMidiMap(v = {}) {
   const seen = new Set();
@@ -115,6 +115,12 @@ export class Midi {
         this.perform({ t: 'special', id: m.target, on: hold || !s.specials.some((x) => x.id === m.target) });
         break;
       }
+      case 'pool': this.perform({ t: 'pool', id: m.target, on: !s.pool.includes(m.target) }); break;
+      case 'genre': this.perform({ t: 'genre', id: m.target }); break;
+      case 'genreAuto': this.perform({ t: 'genreAuto', on: !s.genreAuto }); break;
+      case 'peak': this.perform({ t: 'peak', on: !s.peak }); break;
+      case 'pauseWash': this.perform({ t: 'pause', layer: 'wash', on: !s.paused.wash }); break;
+      case 'pauseHeads': this.perform({ t: 'pause', layer: 'heads', on: !s.paused.heads }); break;
       case 'mood': this.perform({ t: 'mood', id: s.mood === m.target ? null : m.target }); break;
       case 'cuePrev': this.perform({ t: 'cue', dir: -1 }); break;
       case 'cueNext': this.perform({ t: 'cue', dir: 1 }); break;

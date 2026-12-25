@@ -41,7 +41,7 @@ export function layout(fixtures) {
   const ys = fixtures.map((f) => f.y);
   const top = Math.min(...ys); const depth = Math.max(...ys) - top || 1; // position within its own zone
   return new Map(fixtures.map((f, i) => [f.id, {
-    i, x: f.x, y: (f.y - top) / depth, row: rows.of(f.y), rows: rows.count, rail: rails.of(f.x), rails: rails.count,
+    i, n: fixtures.length, x: f.x, y: (f.y - top) / depth, row: rows.of(f.y), rows: rows.count, rail: rails.of(f.x), rails: rails.count,
   }]));
 }
 
@@ -55,15 +55,29 @@ function lane(direction, p) {
     case 'right-left': return [p.rails - 1 - p.rail, p.rails];
     case 'center-out': return [out, half];
     case 'out-center': return [half - 1 - out, half];
+    case 'diagonal': return [p.row + p.rail, p.rows + p.rails - 1];
+    case 'diagonal-back': return [p.rows - 1 - p.row + p.rail, p.rows + p.rails - 1];
+    case 'rings': return [Math.floor(Math.max(Math.abs(p.row - (p.rows - 1) / 2), Math.abs(p.rail - c))), Math.ceil(Math.max(p.rows, p.rails) / 2)];
     default: return [p.row, p.rows];
   }
 }
 
+/** Random lamp for one step. Even and odd steps draw from different lamps, so none is hit twice in a row. */
+function pick(step, n) {
+  if (n < 2) return 0;
+  const odd = mod(step, 2);
+  return odd + 2 * Math.floor(hash(step, 5) * Math.ceil((n - odd) / 2));
+}
+
 const decay = (age, tail) => (age < 1 ? 1 : tail > 0 ? Math.max(0, 1 - (age - 1) / tail) : 0);
 
-export function lightLevel(l, p, pos) {
+/** Same pattern the other way round, for the change between two phrases. */
+const REVERSE = { 'front-back': 'back-front', 'left-right': 'right-left', 'center-out': 'out-center', diagonal: 'diagonal-back' };
+for (const [a, b] of Object.entries(REVERSE)) REVERSE[b] = a;
+
+export function lightLevel(l, p, pos, reverse = false) {
   const t = pos / l.beats;
-  const [k, n] = lane(l.direction, p);
+  const [k, n] = lane((reverse && REVERSE[l.direction]) || l.direction, p);
   let v = 1;
   switch (l.type) {
     case 'chase': v = n === 1 ? 1 : decay(mod(t - k, n), l.tail); break;
@@ -82,6 +96,10 @@ export function lightLevel(l, p, pos) {
       break;
     }
   }
+  if (l.type === 'accent') { // one lamp at a time flashes on the beat and dies away
+    v = 0;
+    for (let back = 0; back <= Math.ceil(l.tail); back++) if (pick(Math.floor(t) - back, p.n) === p.i) v = Math.max(v, Math.max(0, 1 - (mod(t, 1) + back) / Math.max(0.25, l.tail)));
+  }
   return l.min + (1 - l.min) * v;
 }
 
@@ -97,6 +115,7 @@ export function colorAt(colors, mode, beats, p, pos) {
   const step = Math.floor(pos / beats);
   if (n === 1 || mode === 'static') return colors[0];
   if (mode === 'rows') return colors[mod(p.row + step, n)];
+  if (mode === 'split') return colors[mod(Math.floor(Math.abs(p.rail - (p.rails - 1) / 2)) + step, n)]; // inner rails against outer rails
   if (mode === 'rails') return colors[mod(p.rail + step, n)];
   if (mode === 'cycle') return colors[mod(step, n)];
   const g = mod(p.y * n + pos / beats, n); // gradient flowing along the room
@@ -120,6 +139,10 @@ export function headPosition(m, p, pos) {
     // Opens to the outside and closes to the middle; outer rails travel further.
     case 'fan': u = (0.35 + 0.65 * Math.min(1, Math.abs(p.x - 0.5) * 2)) * Math.sin(TAU * t); v = 0.3 * Math.cos(TAU * t); break;
     case 'wave': v = Math.sin(a); break;
+    // Neighbouring rows open against each other, so their beams cross above the floor.
+    case 'cross-fan': u = (0.35 + 0.65 * Math.min(1, Math.abs(p.x - 0.5) * 2)) * Math.sin(TAU * t) * (p.row % 2 ? -1 : 1); v = 0.25 * Math.cos(TAU * t); break;
+    // Both sides lean inwards and form an arch that breathes from front to back.
+    case 'tunnel': u = -0.55 - 0.3 * Math.sin(a); v = 0.5 * Math.cos(a); break;
     case 'circle': u = Math.sin(a); v = Math.cos(a); break;
     case 'eight': u = Math.sin(a); v = Math.sin(2 * a) * 0.6; break;
     case 'beat-positions': {
@@ -130,7 +153,7 @@ export function headPosition(m, p, pos) {
       break;
     }
   }
-  const flip = m.mirror || m.type === 'fan' ? side : 1;
+  const flip = m.mirror || ['fan', 'cross-fan', 'tunnel'].includes(m.type) ? side : 1;
   const c = (x) => Math.max(-1, Math.min(1, x));
   return [c((u * m.size + m.pan) * flip), c(v * m.size + m.tilt)];
 }

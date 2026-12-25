@@ -90,7 +90,7 @@ export class BeatDetector {
     }
     if (this.frame % 8 === 0) {
       events.push({ type: 'level', bass: Math.min(1, (this.smoothLow / this.refLow) * 3.3), energy: Math.min(1, (this.smoothAll / this.refAll) * 3),
-        silent: this.smoothAll < 1e-3, bpm: this.bpm, confidence: this.confidence });
+        silent: this.smoothAll < 1e-3, rms: this.smoothAll, bpm: this.bpm, confidence: this.confidence });
     }
     this.frame++;
   }

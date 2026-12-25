@@ -1,4 +1,6 @@
 import net from 'node:net';
+import { CATEGORIES, PER_CATEGORY, POOL, POOL_DEFAULT } from '../shared/colors.js';
+import { DEFAULT_GENRES } from '../shared/genres.js';
 import { defaultAuth, parseAuth } from './auth.js';
 
 /**
@@ -11,14 +13,14 @@ export const CHANNEL_TYPES = ['dimmer', 'red', 'green', 'blue', 'white', 'amber'
   'tilt', 'tiltFine', 'speed', 'strobe', 'colorWheel', 'gobo', 'goboRotation', 'prism', 'focus', 'zoom',
   'fog', 'fan', 'control'];
 export const FIXTURE_TYPES = ['washer', 'par', 'bar', 'moving-head', 'fogger', 'other'];
-export const LIGHT_TYPES = ['static', 'chase', 'pingpong', 'wave', 'pulse', 'alternate', 'sparkle'];
-export const DIRECTIONS = ['front-back', 'back-front', 'left-right', 'right-left', 'center-out', 'out-center'];
-export const COLOR_MODES = ['static', 'rows', 'rails', 'cycle', 'gradient'];
-export const MOTION_TYPES = ['hold', 'sweep', 'fan', 'wave', 'circle', 'eight', 'beat-positions'];
+export const LIGHT_TYPES = ['static', 'chase', 'pingpong', 'wave', 'pulse', 'alternate', 'sparkle', 'accent'];
+export const DIRECTIONS = ['front-back', 'back-front', 'left-right', 'right-left', 'center-out', 'out-center', 'diagonal', 'diagonal-back', 'rings'];
+export const COLOR_MODES = ['static', 'split', 'rows', 'rails', 'cycle', 'gradient'];
+export const MOTION_TYPES = ['hold', 'sweep', 'fan', 'wave', 'circle', 'eight', 'beat-positions', 'cross-fan', 'tunnel'];
 export const SPECIAL_TYPES = ['focus', 'strobe', 'blinder', 'blackout', 'floor-blackout', 'fog'];
 export const SPEEDS = [0.5, 1, 2];
 /** The DJ screen never scrolls, so the number of tiles is bounded. */
-export const MAX = { programs: 12, overlays: 12, specials: 8, fixtures: 512, scenes: 100, moods: 6 };
+export const MAX = { programs: CATEGORIES.length * PER_CATEGORY, overlays: 12, specials: 8, fixtures: 512, scenes: 100, moods: 6, genres: 6 };
 export const ZONES = ['floor', 'stage'];
 
 const fail = (where, msg) => { throw new Error(`${where}: ${msg}`); };
@@ -107,6 +109,7 @@ const layer = (v = {}, w, groups) => ({
   level: num(v.level, 1, 0, 1),
   groups: arr(v.groups, w).filter((g) => groups.has(g)),
   light: light(v.light),
+  colorSource: oneOf(v.colorSource, ['fixed', 'pool'], 'fixed'),
   colors: colors(v.colors, w, ['#ffffff']),
   colorMode: oneOf(v.colorMode, COLOR_MODES, 'static'),
   colorBeats: num(v.colorBeats, 4, 1, 128),
@@ -115,7 +118,7 @@ const layer = (v = {}, w, groups) => ({
 function parseProgram(v, groups) {
   const w = `Programm "${obj(v, 'Programm').name ?? '?'}"`;
   return {
-    id: id(v.id, w), name: text(v.name, 'Programm', 24), hint: text(v.hint, '', 40), auto: bool(v.auto, true), fade: fade(v.fade),
+    id: id(v.id, w), name: text(v.name, 'Programm', 24), hint: text(v.hint, '', 40), category: oneOf(v.category, CATEGORIES.map(([k]) => k), 'combo'), auto: bool(v.auto, true), phrase: int(v.phrase, 0, 0, 256), fade: fade(v.fade),
     wash: layer(v.wash, w, groups),
     heads: { ...layer(v.heads, w, groups), motion: motion(v.heads?.motion), gobo: text(v.heads?.gobo, ''),
       goboRotation: int(v.heads?.goboRotation, 0, 0, 255) },
@@ -146,6 +149,24 @@ function parseMood(v, fixtures) {
   return {
     id: id(v.id, w), name: text(v.name, 'Grundlicht', 24), fade: fade(v.fade), wash: part(v.wash, 0.2), heads: part(v.heads, 0),
     items: arr(v.items, w, MAX.fixtures).filter((t) => fixtures.has(t?.fixtureId) && !seen.has(t.fixtureId) && seen.add(t.fixtureId)).map((t) => look(t, w, 0.2, '#ffb060')),
+  };
+}
+
+/** How a style of music plays the programs. `null` = general setting. */
+function parseGenre(v, programs) {
+  const w = `Genre "${obj(v, 'Genre').name ?? '?'}"`;
+  const maybe = (x, lo, hi) => (x === undefined || x === null || x === '' ? null : num(x, null, lo, hi));
+  const c = v.calm ?? {}; const a = v.auto; const ac = v.accent ?? {};
+  const calm = { holdSeconds: maybe(c.holdSeconds, 1, 30), motionSpeed: maybe(c.motionSpeed, 0, 1), washLevel: maybe(c.washLevel, 0, 1), beams: maybe(c.beams, 0, 12),
+    breakSeconds: maybe(c.breakSeconds, 5, 600), breakBeams: maybe(c.breakBeams, 0, 12), dropBeats: maybe(c.dropBeats, 0, 32) };
+  const auto = a && { minBpm: num(a.minBpm, 60, 40, 240), maxBpm: num(a.maxBpm, 200, 40, 240), minKicks: num(a.minKicks, 0, 0, 4), maxKicks: num(a.maxKicks, 4, 0, 4), minBass: num(a.minBass, 0, 0, 1), maxBass: num(a.maxBass, 1, 0, 1) };
+  if (auto && (auto.minBpm > auto.maxBpm || auto.minKicks > auto.maxKicks || auto.minBass > auto.maxBass)) fail(w, 'Minimum liegt über dem Maximum');
+  return {
+    id: id(v.id, w), name: text(v.name, 'Genre', 16), fade: fade(v.fade), speed: num(v.speed, 1, 0.1, 2), size: num(v.size, 1, 0.1, 1.5), tempo: oneOf(v.tempo, SPEEDS, 1),
+    phrase: maybe(v.phrase, 8, 256), flash: num(v.flash, 1, 0, 1), peakStrobe: bool(v.peakStrobe),
+    programs: arr(v.programs, w, MAX.programs).filter((p) => programs.has(p)),
+    accent: { on: oneOf(ac.on, ['none', 'drop', 'bass'], 'none'), type: oneOf(ac.type, ['strobe', 'blinder'], 'strobe'), level: num(ac.level, 0.8, 0, 1), rate: num(ac.rate, 8, 1, 12) },
+    calm: Object.fromEntries(Object.entries(calm).filter(([, x]) => x !== null)), auto: auto || null,
   };
 }
 
@@ -219,12 +240,14 @@ export function parseShow(v) {
   const fixtures = unique(arr(v.fixtures, 'Geräte', MAX.fixtures).map((f) => parseFixture(f, byId(profiles), gs)), 'Geräte');
   const fs = byId(fixtures);
   const programs = unique(arr(v.programs, 'Programme', MAX.programs).map((p) => parseProgram(p, gs)), 'Programme');
+  for (const [k, name] of CATEGORIES) if (programs.filter((p) => p.category === k).length > PER_CATEGORY) fail('Programme', `höchstens ${PER_CATEGORY} im Bereich „${name}“`);
   if (!programs.length) fail('Programme', 'mindestens ein Programm nötig');
+  const genres = unique(arr(v.genres?.length ? v.genres : DEFAULT_GENRES, 'Genres', MAX.genres).map((g) => parseGenre(g, byId(programs))), 'Genres');
   return {
     format: 'lightdesk-show', version: 1, name: text(v.name, 'Show'),
     room: { frontLabel: text(v.room?.frontLabel, 'FOH', 20), backLabel: text(v.room?.backLabel, 'DJ', 20), stageLabel: text(v.room?.stageLabel, 'Bühne', 20) },
     limits: parseLimits(v.limits ?? { minPan: 0, maxPan: 255, minTilt: 0, maxTilt: 255 }, 'Globale Limits'),
-    profiles, groups, fixtures, programs,
+    profiles, groups, fixtures, programs, genres,
     overlays: unique(arr(v.overlays, 'Overlays', MAX.overlays).map(parseOverlay), 'Overlays'),
     specials: unique(arr(v.specials, 'Specials', MAX.specials).map((s) => parseSpecial(s, fs)), 'Specials'),
     moods: unique(arr(v.moods, 'Grundlicht', MAX.moods).map((m) => parseMood(m, fs)), 'Grundlicht'),
@@ -233,7 +256,7 @@ export function parseShow(v) {
   };
 }
 
-export const SHOW_SECTIONS = ['name', 'room', 'limits', 'profiles', 'groups', 'fixtures', 'programs', 'overlays', 'specials', 'moods', 'scenes', 'statics'];
+export const SHOW_SECTIONS = ['name', 'room', 'limits', 'profiles', 'groups', 'fixtures', 'programs', 'genres', 'overlays', 'specials', 'moods', 'scenes', 'statics'];
 
 export function parseSettings(v = {}) {
   const a = v.artnet ?? {}; const m = v.motion ?? {}; const c = v.calm ?? {}; const au = v.audio ?? {};
@@ -245,13 +268,16 @@ export function parseSettings(v = {}) {
     artnet: { enabled: bool(a.enabled, true), targets: targets.length ? targets : ['auto'],
       port: int(a.port, 6454, 1, 65535), bindIp },
     motion: { smoothingMs: int(m.smoothingMs, 350, 100, 2000), maxSpeed: num(m.maxSpeed, 0.6, 0.05, 2) },
+    accents: bool(v.accents, true),
     wheels: { holdBeats: int(v.wheels?.holdBeats, 32, 8, 256) },
     calm: { enabled: bool(c.enabled, true), holdSeconds: num(c.holdSeconds, 4, 1, 30),
       bassThreshold: num(c.bassThreshold, 0.3, 0.05, 0.95), resumeBeats: int(c.resumeBeats, 2, 1, 16),
-      motionSpeed: num(c.motionSpeed, 0.12, 0, 1), level: num(c.level, 0.55, 0.05, 1) },
+      motionSpeed: num(c.motionSpeed, 0.12, 0, 1), level: num(c.level, 0.55, 0.05, 1),
+      style: oneOf(c.style, ['spots', 'breathe'], 'spots'), color: hex(c.color, '#ff1020'), washLevel: num(c.washLevel, 0.18, 0, 1), beams: int(c.beams, 2, 0, 12),
+      breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(c.breakBeams, 1, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
     audio: { latencyMs: int(au.latencyMs, 20, -200, 500), signalLossSeconds: int(au.signalLossSeconds, 45, 10, 600),
       dynamics: num(au.dynamics, 0.25, 0, 1) },
-    autoMix: { beats: int(v.autoMix?.beats, 128, 16, 1024) },
+    autoMix: { beats: int(v.autoMix?.beats, 128, 16, 1024), peakSeconds: int(v.autoMix?.peakSeconds, 20, 5, 120) },
     fades: { default: num(v.fades?.default, 4, 0.5, 15), overlay: num(v.fades?.overlay, 0.8, 0, 15) },
     mobile: { enabled: bool(v.mobile?.enabled), dj: bool(v.mobile?.dj, true), cues: bool(v.mobile?.cues, true), allowEdit: bool(v.mobile?.allowEdit),
       deskIps: arr(v.mobile?.deskIps, 'Feste Stationen', 32).map((t) => String(t).trim()).filter(Boolean).map((t) => (net.isIPv4(t) ? t : fail('Feste Stationen', `"${t}" ist keine IPv4-Adresse`))) },
@@ -289,8 +315,14 @@ export const LINEUP_MAX = 4000;
 /** Colour of the stage while it runs manually without a scene. */
 export const parseStageLook = (v) => ({ color: hex(v?.color, '#ffc890'), white: extra(v?.white), amber: extra(v?.amber), uv: extra(v?.uv) });
 
+export function parsePool(v) {
+  const pool = POOL.map((c) => c.id).filter((x) => Array.isArray(v) && v.includes(x));
+  return pool.length ? pool : [...POOL_DEFAULT];
+}
+
 export function parseRuntime(v = {}) {
-  return { program: typeof v.program === 'string' ? v.program : null, autoMix: bool(v.autoMix), autoSync: bool(v.autoSync, true),
+  return { pool: parsePool(v.pool), genre: typeof v.genre === 'string' ? v.genre : null, genreAuto: bool(v.genreAuto), program: typeof v.program === 'string' ? v.program : null, headProgram: typeof v.headProgram === 'string' ? v.headProgram : null,
+    held: { wash: bool(v.held?.wash), heads: bool(v.held?.heads) }, washMaster: num(v.washMaster, 1, 0, 1), headMaster: num(v.headMaster, 1, 0, 1), autoMix: bool(v.autoMix), autoSync: bool(v.autoSync, true),
     master: num(v.master, 1, 0, 1), bpm: num(v.bpm, 124, 40, 240), speed: oneOf(v.speed, SPEEDS, 1), tempoSource: oneOf(v.tempoSource, ['audio', 'tap', 'manual'], 'manual'),
     stageMaster: num(v.stageMaster, 1, 0, 1), stageMode: oneOf(v.stageMode, ['follow', 'manual'], 'follow'), stageLook: parseStageLook(v.stageLook),
     mood: typeof v.mood === 'string' ? v.mood : null, cue: typeof v.cue === 'string' ? v.cue : null, closed: bool(v.closed), openUntil: num(v.openUntil, 0, 0, Number.MAX_SAFE_INTEGER), closedUntil: num(v.closedUntil, 0, 0, Number.MAX_SAFE_INTEGER) };

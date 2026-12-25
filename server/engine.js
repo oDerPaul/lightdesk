@@ -1,9 +1,14 @@
 import { BeatClock } from './clock.js';
 import { CalmDetector } from './calm.js';
-import { calmLevel, colorAt, emitters, headPosition, layout, lerp, lightLevel, rgb } from './effects.js';
+import { POOL } from '../shared/colors.js';
+import { GenreGuesser, foldTempo } from './genre.js';
+import { calmLevel, colorAt, emitters, hash, headPosition, layout, lerp, lightLevel, rgb } from './effects.js';
 
 export const FRAME_MS = 25; // 40 Hz
 const HOLD_TIMEOUT_MS = 1500;
+/** Washers and moving heads are separate layers with their own program, override, dimmer and pause. */
+const LAYERS = ['wash', 'heads'];
+const targets = (t) => (LAYERS.includes(t) ? [t] : LAYERS);
 const HALF = (min, max) => (min + max) / 2;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -62,13 +67,24 @@ export class Engine {
     this.clock = new BeatClock(runtime.bpm);
     this.clock.speed = runtime.speed;
     this.autoMix = runtime.autoMix; this.autoSync = runtime.autoSync; this.master = runtime.master;
-    this.programId = runtime.program; this.tempoSource = runtime.tempoSource;
+    this.pool = runtime.pool;
+    this.genreId = runtime.genre; this.genreAuto = runtime.genreAuto; this.guesser = new GenreGuesser();
+    this.peak = null; this.peakMix = 0; // {since, endsAt}
+    this.accent = null; this.accentPos = -Infinity;
+    this.speedNow = 1; this.sizeNow = 1;
+    this.programId = runtime.program; this.headProgramId = runtime.headProgram ?? runtime.program; // washers / heads
+    this.held = { ...runtime.held }; // layers chosen on their own: auto mix leaves them alone
+    this.layerMaster = { wash: runtime.washMaster, heads: runtime.headMaster };
+    this.paused = { wash: null, heads: null }; // frozen positions
+    this.phrase = { wash: { n: 0, since: 0 }, heads: { n: 0, since: 0 } };
+    this.beamLevels = new Map(); this.calmFor = 0; this.deep = 0; this.dropAt = -Infinity;
+    this.tempoSource = runtime.tempoSource;
     this.closed = null; // outside opening hours: {mode: 'cleaning' | 'standby', items: Map}
-    this.overlay = null; // {id, since, endsAt}
+    this.override = { wash: null, heads: null }; // {id, since, endsAt}
     this.specials = []; // [{id, since, endsAt, holders}]
     this.tests = new Map(); // fixtureId -> calibration override
     this.stageMaster = runtime.stageMaster; this.stageMode = runtime.stageMode; this.stageLook = runtime.stageLook; this.cue = runtime.cue;
-    this.baseFade = new Fader(); this.cueFade = new Fader();
+    this.layerFade = { wash: new Fader(), heads: new Fader() }; this.cueFade = new Fader();
     this.moodFade = new Fader(); this.topFade = new Fader(); this.flashFade = new Fader();
     this.moves = new Map(); // fixtureId -> slow pan/tilt transition
     this.black = { all: 0, floor: 0 }; // blackout envelopes, 0..1
@@ -89,7 +105,7 @@ export class Engine {
 
   setSettings(settings) {
     this.settings = settings;
-    this.calmDetector.configure(settings.calm, settings.audio.signalLossSeconds);
+    this.#applyGenre();
     this.onChange();
   }
 
@@ -107,7 +123,11 @@ export class Engine {
     this.moods = new Map(show.moods.map((m) => [m.id, { ...m, items: new Map(m.items.map((t) => [t.fixtureId, t])) }]));
     if (this.mood !== null && !this.moods.has(this.mood)) this.mood = null;
     if (!this.programs.has(this.programId)) this.programId = show.programs[0].id;
-    if (this.overlay && !this.overlays.has(this.overlay.id)) this.overlay = null;
+    this.genres = byId(show.genres);
+    if (!this.genres.has(this.genreId)) this.genreId = show.genres[0].id;
+    this.#applyGenre();
+    if (!this.programs.has(this.headProgramId)) this.headProgramId = this.programId;
+    for (const k of LAYERS) if (this.override[k] && !this.overlays.has(this.override[k].id)) this.override[k] = null;
     this.specials = this.specials.filter((s) => this.specialDefs.has(s.id));
 
     const profiles = byId(show.profiles);
@@ -125,6 +145,7 @@ export class Engine {
         for (const [id, p] of layout(lit.filter((r) => r.stage === stage && r.head === head).map((r) => r.f))) this.place.set(id, p);
       }
     }
+    this.layerIds = { wash: new Set(lit.filter((r) => !r.head).map((r) => r.f.id)), heads: new Set(lit.filter((r) => r.head).map((r) => r.f.id)) };
     this.stageIds = new Set(this.rig.filter((r) => r.stage).map((r) => r.f.id));
     this.floorIds = new Set(this.rig.filter((r) => !r.stage).map((r) => r.f.id));
     this.statics = new Map();
@@ -161,28 +182,98 @@ export class Engine {
     }
   }
 
-  #seconds(preset) { return (preset?.fade ?? this.settings.fades.default) * 1000; }
+  #seconds(preset) { return (preset?.fade ?? this.genre.fade ?? this.settings.fades.default) * 1000; }
 
   /** Softens the change to a completely different show. */
   fadeAll(ms) { this.#fade(this.topFade, ms, null, this.heads.keys()); }
 
-  /** Choosing a main program also hands the floor back from a mood to the music. */
-  setProgram(id) {
+  #fadeLayer(k, ms, moving = false) { this.#fade(this.layerFade[k], ms, this.layerIds[k], moving ? this.layerIds[k] : []); }
+
+  programOf(k) { return this.programs.get(k === 'wash' ? this.programId : this.headProgramId); }
+
+  /**
+   * Choosing a main program also hands the floor back from a mood to the music.
+   * `target`: 'all', or one layer ('wash' | 'heads') that auto mix then leaves alone.
+   */
+  setProgram(id, target = 'all', auto = false) {
     if (!this.programs.has(id)) return;
-    if (this.mood !== null) {
-      this.programId = id;
-      this.programSince = this.clock.pos;
-      this.setMood(null);
-      return;
+    const layers = targets(target);
+    if (!auto) {
+      if (layers.length === 2) this.held = { wash: false, heads: false };
+      else this.held[layers[0]] = true;
+      if (this.held.wash && this.held.heads) this.autoMix = false; // nothing left that it could change
     }
     this.programSince = this.clock.pos;
-    if (id !== this.programId) {
-      this.programId = id;
+    const fromMood = this.mood !== null;
+    for (const k of layers) {
+      if (this.programOf(k).id === id) continue;
+      if (k === 'wash') this.programId = id; else this.headProgramId = id;
+      this.phrase[k] = { n: 0, since: this.clock.pos };
+      this.paused[k] = null;
+      if (fromMood) continue;
       this.wheelEpoch++;
-      this.#fade(this.baseFade, this.#seconds(this.programs.get(id)), null, this.heads.keys());
+      this.#fadeLayer(k, this.#seconds(this.programs.get(id)), true);
+    }
+    if (fromMood) this.setMood(null);
+    this.onChange();
+  }
+
+  get genre() { return this.genres.get(this.genreId); }
+
+  /** General settings with whatever the profile overrides. */
+  #applyGenre() {
+    this.calm = { ...this.settings.calm, ...this.genre.calm };
+    this.calmDetector.configure(this.calm, this.settings.audio.signalLossSeconds);
+  }
+
+  /** `auto`: chosen by the recognition. It moves on to a matching program only while auto mix runs. */
+  setGenre(id, auto = false) {
+    if (!this.genres.has(id)) return;
+    if (!auto) this.genreAuto = false;
+    this.genreId = id;
+    this.#applyGenre();
+    const list = this.#mixList();
+    if ((!auto || this.autoMix) && this.mood === null && this.genre.programs.length) {
+      for (const k of LAYERS) if (!this.held[k] && !this.genre.programs.includes(this.programOf(k).id)) this.setProgram(list[0].id, k, true);
     }
     this.onChange();
   }
+
+  setGenreAuto(v) { this.genreAuto = v; this.guesser.reset(); this.onChange(); }
+
+  /** Peak / Push: more light, bigger and faster beams for a while. */
+  setPeak(on) {
+    if (on === Boolean(this.peak)) return;
+    const now = this.now();
+    this.peak = on ? { id: 'peak', since: now, endsAt: now + this.settings.autoMix.peakSeconds * 1000 } : null;
+    if (on && this.genre.peakStrobe) this.#accent(1, { ...this.genre.accent, type: 'strobe' });
+    this.onChange();
+  }
+
+  /** Short automatic flash. Never in quiet passages, moods or closing time, and never more often than every 16 beats. */
+  #accent(beats, { type, level, rate }) {
+    if (!this.settings.accents || this.closed || this.calmActive || this.mood !== null || this.clock.pos - this.accentPos < 16) return;
+    const now = this.now();
+    this.accentPos = this.clock.pos;
+    this.accent = { type, level, rate, since: now, until: now + Math.min(1000, (beats * 60_000) / this.clock.bpm) };
+  }
+
+  #mixList() {
+    const list = this.genre.programs.length ? this.genre.programs.map((id) => this.programs.get(id)).filter(Boolean) : this.show.programs.filter((p) => p.auto);
+    return list.length ? list : this.show.programs;
+  }
+
+  /** Freezes pattern, colours and movement of one layer; the other one goes on. */
+  setPause(k, on) {
+    if (!LAYERS.includes(k) || on === (this.paused[k] !== null)) return;
+    if (on) this.paused[k] = this.#positions();
+    else { this.paused[k] = null; this.#fadeLayer(k, 1000, true); }
+    this.onChange();
+  }
+
+  setLayerMaster(k, v) { this.layerMaster[k] = clamp(v, 0, 1); this.onChange(); }
+
+  #positions() { return { fx: this.clock.fxPos * this.genre.tempo * foldTempo(this.clock.bpm, this.genre.auto), motion: this.motionPos, stage: this.stageMotionPos, color: this.colorPos, size: this.sizeNow, calm: this.calmActive }; }
 
   /** Calm basic look for the floor; the stage and its scenes stay independent. `null` returns to the music. */
   setMood(id) {
@@ -198,14 +289,33 @@ export class Engine {
     this.onChange();
   }
 
-  setOverlay(id) {
-    const now = this.now();
+  /** Switches one pool colour. The last one stays on: a pool without colours would be an unlabelled blackout. */
+  setPool(id, on) {
+    const next = POOL.map((c) => c.id).filter((c) => (c === id ? on : this.pool.includes(c)));
+    if (!next.length || next.length === this.pool.length) return;
+    this.pool = next;
+    for (const k of LAYERS) {
+      if (this.programOf(k)[k].colorSource !== 'pool') continue;
+      this.wheelEpoch++;
+      this.#fadeLayer(k, this.settings.fades.overlay * 1000);
+    }
+    this.onChange();
+  }
+
+  /** The override shown to the stations: normally both layers have the same one. */
+  get overlay() { return this.override.wash ?? this.override.heads; }
+
+  setOverlay(id, target = 'all') {
     if (id !== null && !this.overlays.has(id)) return;
-    if (id === (this.overlay?.id ?? null)) return;
-    const o = this.overlays.get(id);
-    this.overlay = o ? { id, since: now, endsAt: o.timeout ? now + o.timeout * 1000 : null } : null;
+    const layers = targets(target).filter((k) => (this.override[k]?.id ?? null) !== id);
+    if (!layers.length) return;
+    const now = this.now(); const o = this.overlays.get(id);
+    for (const k of layers) {
+      // Aimed at the heads alone it always colours them, otherwise the override decides.
+      this.override[k] = o && (k === 'wash' || target === 'heads' || o.includeHeads) ? { id, since: now, endsAt: o.timeout ? now + o.timeout * 1000 : null } : null;
+      this.#fadeLayer(k, this.settings.fades.overlay * 1000);
+    }
     this.wheelEpoch++;
-    this.baseFade.begin(now, this.settings.fades.overlay * 1000);
     this.onChange();
   }
 
@@ -291,7 +401,7 @@ export class Engine {
 
   setMaster(v) { this.master = clamp(v, 0, 1); this.onChange(); }
   setSpeed(v) { this.clock.setSpeed(v); this.onChange(); }
-  setAutoMix(v) { this.autoMix = v; this.programSince = this.clock.pos; this.onChange(); }
+  setAutoMix(v) { this.autoMix = v; if (v && this.held.wash && this.held.heads) this.held = { wash: false, heads: false }; this.programSince = this.clock.pos; this.onChange(); }
   setAutoSync(v) { this.autoSync = v; this.onChange(); }
 
   /**
@@ -301,15 +411,17 @@ export class Engine {
   setClosed(closed, { fadeMs = 0, start = null } = {}) {
     this.closed = closed && { mode: closed.mode, items: new Map(closed.items.map((t) => [t.fixtureId, t])) };
     this.wheelEpoch++;
-    this.overlay = null; this.specials = [];
+    this.override = { wash: null, heads: null }; this.specials = []; this.peak = null; this.accent = null;
     if (start) {
-      if (this.programs.has(start.program)) this.programId = start.program;
+      if (this.programs.has(start.program)) this.programId = this.headProgramId = start.program;
+      else this.headProgramId = this.programId;
+      this.held = { wash: false, heads: false }; this.paused = { wash: null, heads: null }; this.layerMaster = { wash: 1, heads: 1 };
       this.autoMix = start.autoMix;
       this.cue = null; this.mood = null; this.stageMode = 'follow';
       this.master = 1; // last night's fader must not keep the floor dark
       this.programSince = this.clock.pos;
     }
-    for (const f of [this.baseFade, this.cueFade, this.moodFade]) f.from = null;
+    for (const f of [this.layerFade.wash, this.layerFade.heads, this.cueFade, this.moodFade]) f.from = null;
     this.#fade(this.topFade, fadeMs, null, this.heads.keys());
     this.onChange();
   }
@@ -332,8 +444,8 @@ export class Engine {
     this.clock.onBeat(clamp(bpm, 40, 240), this.settings.audio.latencyMs);
     if (Math.round(this.clock.bpm * 10) !== before) this.onChange();
   }
-  audioKick() { this.calmDetector.onKick(this.now()); }
-  audioLevel(level) { this.calmDetector.onLevel(this.now(), level); }
+  audioKick() { this.calmDetector.onKick(this.now()); this.guesser.onKick(this.now()); }
+  audioLevel(level) { this.calmDetector.onLevel(this.now(), level); if (!this.calmActive) this.guesser.onBass(level.bass); }
   audioGone() { this.calmDetector.drop(); this.onChange(); }
 
   // ---- calibration (edit mode only) ---------------------------------------
@@ -351,8 +463,8 @@ export class Engine {
     this.last = now;
     this.#expire(now);
     this.#advance(now, dt);
-    const scene = this.#base();
-    this.baseFade.apply(scene, now);
+    const scene = this.#base(dt);
+    this.layerFade.wash.apply(scene, now); this.layerFade.heads.apply(scene, now);
     this.#floorMood(scene);
     this.moodFade.apply(scene, now);
     this.#scene(scene);
@@ -370,7 +482,7 @@ export class Engine {
   }
 
   #expire(now) {
-    if (this.overlay?.endsAt && now >= this.overlay.endsAt) this.setOverlay(null);
+    for (const k of LAYERS) if (this.override[k]?.endsAt && now >= this.override[k].endsAt) this.setOverlay(null, k);
     for (const s of [...this.specials]) {
       for (const [client, seen] of s.holders ?? []) if (now - seen > HOLD_TIMEOUT_MS) s.holders.delete(client);
       if ((s.endsAt && now >= s.endsAt) || s.holders?.size === 0) this.#endSpecial(s);
@@ -378,22 +490,33 @@ export class Engine {
   }
 
   #advance(now, dt) {
-    const c = this.settings.calm;
+    const c = this.calm;
+    if (this.peak && now >= this.peak.endsAt) this.setPeak(false);
+    if (this.accent && now >= this.accent.until) { this.accent = null; this.flashFade.begin(now, 250); }
+    this.peakMix = clamp(this.peakMix + (this.peak ? dt / 0.3 : -dt / 1.5), 0, 1);
+    this.speedNow += (this.genre.speed * (this.peak ? 1.6 : 1) - this.speedNow) * Math.min(1, dt / 1.5);
+    this.sizeNow += (this.genre.size * (this.peak ? 1.3 : 1) - this.sizeNow) * Math.min(1, dt / 1.5);
     const fxBefore = this.clock.fxPos;
     const beatBefore = Math.floor(this.clock.pos);
     this.clock.advance(dt);
     const calm = this.calmDetector.update(now);
     const signal = this.calmDetector.signal(now);
     if (calm !== this.calmActive || signal !== this.signal) {
-      if (calm !== this.calmActive) this.wheelEpoch++;
+      if (calm !== this.calmActive) {
+        this.wheelEpoch++;
+        this.calmEpoch = (this.calmEpoch ?? 0) + 1;
+        if (!calm && signal === 'ok') this.#drop();
+      }
       this.calmActive = calm; this.signal = signal;
       this.onChange();
     }
     // Calm down slowly, but be back within half a second when the beat drops.
     this.calmMix = clamp(this.calmMix + (calm ? dt / 2.5 : -dt / 0.5), 0, 1);
     this.calmTime += dt;
+    this.calmFor = calm ? this.calmFor + dt : 0;
+    this.deep = clamp(this.deep + (calm && this.calmFor > c.breakSeconds ? dt / 5 : -dt / 0.5), 0, 1); // long break: almost dark
     const fx = this.clock.fxPos;
-    const step = (fx - fxBefore) * lerp(1, c.motionSpeed, this.calmMix);
+    const step = (fx - fxBefore) * lerp(1, c.motionSpeed, this.calmMix) * this.speedNow;
     this.#envelopes(dt);
     this.stageMotionPos += step;
     this.motionPos += step * (1 - ease(this.black.floor)); // motors stop with the light on floor blackout
@@ -408,6 +531,8 @@ export class Engine {
 
     if (Math.floor(this.clock.pos) !== beatBefore) {
       this.onBeatTick();
+      this.#guess(now, calm, signal);
+      this.#phrases();
       if (this.autoMix && !calm && !this.closed && this.mood === null && this.clock.pos - this.programSince >= this.settings.autoMix.beats) this.#nextProgram();
     }
   }
@@ -422,39 +547,114 @@ export class Engine {
     }
   }
 
-  #nextProgram() {
-    const list = this.show.programs.filter((p) => p.auto || p.id === this.programId);
-    const next = list[(list.findIndex((p) => p.id === this.programId) + 1) % list.length];
-    this.setProgram(next.id);
+  /** Patterns and colours change together, in musical blocks instead of beat by beat. */
+  #phrases() {
+    if (this.calmActive) return;
+    for (const k of LAYERS) {
+      const ph = this.phrase[k]; const beats = this.genre.phrase ?? this.programOf(k).phrase;
+      if (!beats || this.paused[k] || this.clock.pos - ph.since < beats) continue;
+      ph.n++; ph.since = this.clock.pos;
+      if (!this.layerFade[k].from) this.#fadeLayer(k, 400);
+    }
+    const { accent } = this.genre; // strong bass: a short accent every 32 beats
+    if (accent.on === 'bass' && this.signal === 'ok' && this.calmDetector.bass > 0.7 && this.clock.pos - this.accentPos >= 32) this.#accent(1, accent);
   }
 
-  #base() {
-    const program = this.programs.get(this.programId);
-    const overlay = this.overlay && this.overlays.get(this.overlay.id);
-    const palette = (l) => l.colors.map(rgb);
-    const wash = palette(program.wash); const head = palette(program.heads);
-    const over = overlay && palette(overlay);
-    const dynamics = 1 - this.settings.audio.dynamics * (1 - this.energy) * (1 - this.calmMix);
+  #guess(now, calm, signal) {
+    if (!this.genreAuto || this.closed) return;
+    const id = this.guesser.update(now, { genres: this.show.genres, bpm: this.clock.bpm, current: this.genreId, playing: !calm && signal === 'ok' && this.tempoSource === 'audio' });
+    if (id) this.setGenre(id, true);
+  }
+
+  /** What the recognition hears, for the editor. */
+  music() {
+    const m = this.guesser.measure(this.now(), this.clock.bpm);
+    return { ...m, guess: this.guesser.match(this.show.genres, m) };
+  }
+
+  /** The beat is back: new phrase from here, everything on at once. */
+  #drop() {
+    this.dropAt = this.clock.pos;
+    if (this.genre.accent.on !== 'none') this.#accent(2, this.genre.accent);
+    for (const k of LAYERS) if (!this.paused[k]) this.phrase[k] = { n: this.phrase[k].n + 1, since: this.clock.pos };
+  }
+
+  #nextProgram() {
+    const free = LAYERS.filter((k) => !this.held[k]);
+    if (!free.length) return;
+    const current = this.programOf(free[0]).id;
+    const list = this.#mixList();
+    const next = list[(list.findIndex((p) => p.id === current) + 1) % list.length];
+    this.setProgram(next.id, free.length === 2 ? 'all' : free[0], true);
+  }
+
+  /** The few heads that stay on as white beams. In a long break those nearest to the DJ. */
+  #calmBeams(dt) {
+    const c = this.calm;
+    const long = this.calmFor > c.breakSeconds;
+    const near = (r) => (long ? -this.place.get(r.f.id).row * 10 : 0) + hash(this.place.get(r.f.id).i, this.calmEpoch ?? 0);
+    const chosen = new Set(this.calmActive ? this.rig.filter((r) => r.head && !r.stage && this.#inGroup(r, this.programOf('heads').heads))
+      .sort((a, b) => near(a) - near(b)).slice(0, long ? c.breakBeams : c.beams).map((r) => r.f.id) : []);
+    for (const id of this.layerIds.heads) {
+      const v = this.beamLevels.get(id) ?? 0;
+      this.beamLevels.set(id, clamp(v + (chosen.has(id) ? dt / 3 : -dt / 3), 0, 1));
+    }
+  }
+
+  #inGroup(r, layer) { return !layer.groups.length || layer.groups.some((g) => r.f.groups.includes(g)); }
+
+  /** What one lamp does in a quiet passage: dim coloured floor, single white beams. */
+  #calmLook(r, place, layer, c) {
+    const { calm } = this;
+    if (calm.style === 'breathe') return { l: calmLevel(place, this.calmTime) * calm.level * layer.level, c };
+    if (r.head) return { l: ease(this.beamLevels.get(r.f.id) ?? 0) * calm.level, c: this.override.heads ? c : [1, 1, 1] };
+    return { l: calm.washLevel * lerp(1, r.stage ? 0.5 : 0.1, ease(this.deep)), c: this.override.wash ? c : rgb(calm.color) };
+  }
+
+  #base(dt) {
+    const pool = POOL.filter((c) => this.pool.includes(c.id)).map(({ rgb: [r, g, b, uv = 0] }) => [r, g, b, uv]);
+    const live = this.#positions();
+    this.#calmBeams(dt);
+    const parts = Object.fromEntries(LAYERS.map((k) => {
+      const program = this.programOf(k); const layer = program[k]; const overlay = this.override[k] && this.overlays.get(this.override[k].id);
+      const fromPool = layer.colorSource === 'pool';
+      return [k, { layer, overlay, over: overlay?.colors.map(rgb), colors: fromPool ? pool : layer.colors.map(rgb), phrase: this.genre.phrase ?? program.phrase, n: this.phrase[k].n,
+        // "Only the first colour" makes no sense for a pool: there all of them take turns.
+        mode: fromPool && layer.colorMode === 'static' ? 'cycle' : layer.colorMode, pos: this.paused[k] ?? live, mix: this.paused[k] ? 0 : this.calmMix }];
+    }));
+    // Full surface for some beats after a drop, then two beats to settle into the pattern.
+    const { dropBeats } = this.calm;
+    const drop = dropBeats ? clamp((dropBeats - (this.clock.pos - this.dropAt)) / 2 + 1, 0, 1) : 0;
     const scene = new Map();
     for (const r of this.rig) {
       if (r.p.type === 'fogger') continue;
-      const layer = r.head ? program.heads : program.wash;
+      const { layer, overlay, over, colors, phrase, n, mode, pos, mix } = parts[r.head ? 'heads' : 'wash'];
+      const paused = this.paused[r.head ? 'heads' : 'wash'] !== null;
       const place = this.place.get(r.f.id);
-      const inGroup = !layer.groups.length || layer.groups.some((g) => r.f.groups.includes(g));
-      const useOver = overlay && (!r.head || overlay.includeHeads);
-      const c = useOver ? colorAt(over, overlay.mode, overlay.beats, place, this.colorPos)
-        : colorAt(r.head ? head : wash, layer.colorMode, layer.colorBeats, place, this.colorPos);
-      let l = 0;
-      if (useOver && overlay.full) l = 1;
-      else if (inGroup) {
-        const live = lightLevel(layer.light, place, this.clock.fxPos) * dynamics;
-        l = lerp(live, calmLevel(place, this.calmTime) * this.settings.calm.level, this.calmMix) * layer.level;
+      const on = layer.level > 0 && this.#inGroup(r, layer);
+      let c = overlay ? colorAt(over, overlay.mode, overlay.beats, place, pos.color)
+        : phrase && mode !== 'gradient' ? colorAt(colors, mode, 1, place, n) : colorAt(colors, mode, layer.colorBeats, place, pos.color);
+      let l = 0; let wheel = c;
+      if (overlay?.full) l = 1;
+      else if (on) {
+        const dynamics = paused ? 1 : 1 - this.settings.audio.dynamics * (1 - this.energy) * (1 - mix);
+        l = Math.max(lightLevel(layer.light, place, pos.fx, n % 2 === 1) * dynamics, paused ? 0 : drop, paused ? 0 : this.peakMix * 0.35) * (paused ? layer.level : lerp(layer.level, 1, this.peakMix));
+        if (mix > 0) {
+          const q = this.#calmLook(r, place, layer, c);
+          if (this.calmActive) wheel = q.c; // the wheel turns once, at the start and at the drop
+          l = lerp(l, q.l, mix);
+          c = [0, 1, 2, 3].map((i) => lerp(c[i] ?? 0, q.c[i] ?? 0, mix));
+        }
       }
-      const s = { l, c: emitters(r.has, c), wheel: c, gobo: '', rot: 0, pan: null, tilt: null };
-      if (r.head) { s.gobo = program.heads.gobo; s.rot = program.heads.goboRotation; }
+      const visible = ([cr, cg, cb, uv = 0]) => (uv ? [Math.min(1, cr + uv * 0.4), cg, Math.min(1, cb + uv)] : [cr, cg, cb]); // UV for lamps without a UV emitter
+      const em = emitters(r.has, r.has.uv ? c.slice(0, 3) : visible(c));
+      if (r.has.uv) em[5] = c[3] ?? 0;
+      const s = { l, c: em, wheel: visible(wheel), gobo: '', rot: 0, pan: null, tilt: null };
+      const beam = this.calmActive && !paused && this.calm.style === 'spots';
+      if (r.head && !beam) { s.gobo = layer.gobo; s.rot = layer.goboRotation; }
       if (r.moves) {
-        const m = r.head ? program.heads.motion : { type: 'hold', size: 0, pan: 0, tilt: 0, beats: 1, spread: 0 };
-        let [u, v] = headPosition(m, place, r.stage ? this.stageMotionPos : this.motionPos);
+        const m = r.head ? { ...layer.motion, size: clamp(layer.motion.size * (paused ? pos.size : this.sizeNow), 0, 1) } : { type: 'hold', size: 0, pan: 0, tilt: 0, beats: 1, spread: 0 };
+        let [u, v] = headPosition(m, place, r.stage ? pos.stage : pos.motion);
         if (r.f.invertPan) u = -u;
         if (r.f.invertTilt) v = -v;
         s.pan = lerp(r.limits.minPan, r.limits.maxPan, (u + 1) / 2);
@@ -534,24 +734,29 @@ export class Engine {
         if (t) this.#paint(r, s, { ...t, level: focus.level, color: '#ffffff' });
         else s.l *= focus.restLevel;
       }
-      s.l *= r.stage ? this.stageMaster : this.master;
+      s.l *= this.#master(r);
     }
   }
+
+  #master(r) { return r.stage ? this.stageMaster : this.master * this.layerMaster[r.head ? 'heads' : 'wash']; }
 
   /** Strobe and blinder. They leave the wheels alone: a one second flash must not make them clatter. */
   #flashes(scene, now) {
     const blinder = this.#active('blinder')?.d; const strobe = this.#active('strobe');
-    if (this.closed || (!blinder && !strobe)) return;
+    const { accent } = this; const power = this.genre.flash;
+    if (this.closed || (!blinder && !strobe && !accent)) return;
     let flash = null;
-    if (strobe) { // whole frames per flash, otherwise the strobe would beat against the 40 Hz
-      const period = Math.max(2, Math.round(1000 / FRAME_MS / strobe.d.rate));
-      flash = Math.floor((now - strobe.s.since) / FRAME_MS + 0.5) % period < period / 2 ? strobe.d.level : 0;
-    }
+    const blink = (since, rate) => { // whole frames per flash, otherwise the strobe would beat against the 40 Hz
+      const period = Math.max(2, Math.round(1000 / FRAME_MS / rate));
+      return Math.floor((now - since) / FRAME_MS + 0.5) % period < period / 2 ? 1 : 0;
+    };
+    if (strobe) flash = blink(strobe.s.since, strobe.d.rate) * strobe.d.level * power;
     for (const r of this.rig) {
       const s = scene.get(r.f.id);
       if (!s || this.statics.has(r.f.id) || this.#independent(r)) continue;
-      const master = r.stage ? this.stageMaster : this.master;
-      if (blinder && (!r.head || blinder.heads)) { s.l = blinder.level * master; s.c = this.#flash(r, blinder.color); }
+      const master = this.#master(r);
+      if (blinder && (!r.head || blinder.heads)) { s.l = blinder.level * power * master; s.c = this.#flash(r, blinder.color); }
+      if (accent && !strobe && !blinder) { s.l = accent.level * master * (accent.type === 'strobe' ? blink(accent.since, accent.rate) : 1); s.c = this.#flash(r, accent.type === 'strobe' ? '#ffffff' : '#ffd9a0'); }
       if (strobe && (!r.head || strobe.d.heads)) { s.l = flash * master; s.c = this.#flash(r, strobe.d.color); }
     }
   }
@@ -674,13 +879,14 @@ export class Engine {
   // ---- views ----------------------------------------------------------------
 
   runtime() {
-    return { mood: this.mood, stageMaster: this.stageMaster, stageMode: this.stageMode, stageLook: this.stageLook, cue: this.cue, program: this.programId, autoMix: this.autoMix, autoSync: this.autoSync, master: this.master,
+    return { pool: this.pool, genre: this.genreId, genreAuto: this.genreAuto, mood: this.mood, stageMaster: this.stageMaster, stageMode: this.stageMode, stageLook: this.stageLook, cue: this.cue, program: this.programId, headProgram: this.headProgramId, held: this.held, washMaster: this.layerMaster.wash, headMaster: this.layerMaster.heads, autoMix: this.autoMix, autoSync: this.autoSync, master: this.master,
       bpm: Math.round(this.clock.bpm * 10) / 10, speed: this.clock.speed, tempoSource: this.tempoSource };
   }
 
   state(now = this.now()) {
     const timer = (x) => ({ id: x.id, remaining: x.endsAt ? Math.max(0, x.endsAt - now) : null, duration: x.endsAt ? x.endsAt - x.since : null });
-    return { ...this.runtime(), overlay: this.overlay && timer(this.overlay), specials: this.specials.map(timer),
+    return { ...this.runtime(), overlay: this.overlay && timer(this.overlay), overlays: { wash: this.override.wash?.id ?? null, heads: this.override.heads?.id ?? null },
+      peak: this.peak && timer(this.peak), paused: { wash: this.paused.wash !== null, heads: this.paused.heads !== null }, specials: this.specials.map(timer),
       calm: this.calmActive, signal: this.signal ?? 'off' };
   }
 

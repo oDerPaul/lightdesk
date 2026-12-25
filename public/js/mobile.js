@@ -1,4 +1,4 @@
-import { cueControls, moodTiles, overlayTiles, programTiles, specialTiles, tapTile } from './dj.js';
+import { categoryTabs, colorArea, cueControls, genreBar, layerControl, moodTiles, programTiles, targetPicker, specialTiles, tapTile } from './dj.js';
 import { fader, h } from './dom.js';
 import { S, on, send } from './store.js';
 
@@ -16,12 +16,13 @@ export function mobileView() {
 
   const pages = {
     club() {
-      const p = programTiles(); const tap = tapTile();
+      const cat = categoryTabs(build); const p = programTiles(cat.current); const tap = tapTile();
       const f = fader({ label: 'Floor', get: () => S.state.master, set: (v) => send({ t: 'master', v }) }); f.refresh = f.update;
-      tiles = [...p, f];
-      return [grid(p), h('div', { class: 'm-row' }, tap, f)];
+      const g = genreBar(); tiles = [...p, cat.el, g, f];
+      return [g, cat.el, targetPicker(), grid(p), h('div', { class: 'm-row' }, tap, f)];
     },
-    colors() { tiles = overlayTiles(); return [grid(tiles)]; },
+    colors() { const c = colorArea(build); tiles = c.all; const w = layerControl('wash', 'Washer'); const hd = layerControl('heads', 'Heads'); tiles = [...tiles, w, hd];
+      return [c.el, targetPicker(), c.note, grid(c.tiles), h('div', { class: 'm-layers' }, w, hd)]; },
     specials() {
       const s = specialTiles(); const m = moodTiles(); tiles = [...s, ...m];
       return [grid(s), m.length ? h('h2', {}, 'Grundlicht Floor') : null, m.length ? h('div', { class: 'm-grid short' }, m) : null];
@@ -36,7 +37,7 @@ export function mobileView() {
 
   function build() {
     tiles.forEach((t) => t.dispose?.());
-    body.className = `m-body ${tab ?? ''}`;
+    body.className = `m-body m-${tab ?? 'none'}`;
     body.replaceChildren(...(tab ? pages[tab]() : [h('p', { class: 'lead' }, 'Für Mobilgeräte ist kein Bereich freigegeben.')]).filter(Boolean));
     nav.querySelectorAll('button').forEach((b) => { b.classList.toggle('sel', b.k === tab); b.setAttribute('aria-selected', b.k === tab); });
     refresh();

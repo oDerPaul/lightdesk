@@ -1,7 +1,7 @@
 import { notice } from './dom.js';
 
 /** Client-side mirror of the master. Views subscribe to message types. */
-export const S = { id: null, show: null, settings: null, schedule: null, midi: null, rev: 0, state: null, stateAt: 0, live: null, sys: null, sysAt: 0, beat: 0, lineup: '', edit: false, online: false, access: { status: 'wait', mobile: false, dj: true, cues: true, edit: true } };
+export const S = { id: null, show: null, settings: null, schedule: null, midi: null, rev: 0, state: null, stateAt: 0, live: null, sys: null, sysAt: 0, beat: 0, lineup: '', history: [], edit: false, online: false, access: { status: 'wait', mobile: false, dj: true, cues: true, edit: true } };
 
 const TOKEN = 'lightdesk.access';
 /** /mobile, or simply a phone: the server then applies the mobile rules. */
@@ -72,6 +72,8 @@ export function connect() {
       case 'live': S.live = m; break;
       case 'sys': S.sys = m; S.sysAt = performance.now(); break;
       case 'beat': S.beat = m.n; break;
+      case 'history': S.history = m.points; break;
+      case 'hist': S.history = [...S.history, m.p].slice(-300); break;
       case 'lineup': S.lineup = m.text; break;
       case 'login': S.edit = m.ok; break;
       case 'locked': S.edit = false; break;

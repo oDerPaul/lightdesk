@@ -6,7 +6,7 @@ import path from 'node:path';
 const file = path.resolve(process.argv[2]);
 const data = path.join(path.dirname(file), 'data');
 const port = 8099;
-const child = spawn(file, [], { cwd: path.parse(file).root, stdio: 'inherit', env: { ...process.env, LIGHTDESK_PORT: String(port), LIGHTDESK_WINDOWED: '1', LIGHTDESK_ARTNET: 'off' } });
+const child = spawn(file, [], { cwd: path.parse(file).root, stdio: 'inherit', env: { ...process.env, LIGHTDESK_PORT: String(port), LIGHTDESK_ARTNET: 'off' } });
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let health = null;
 for (let i = 0; i < 90 && !(health?.stations > 0); i++) {

@@ -5,11 +5,24 @@ import { S, emit, on, send } from './store.js';
 const KEY = 'lightdesk.audio';
 export const audio = { running: false, wanted: false, deviceId: '', level: null, error: '' };
 let ctx; let stream; let retry;
+/** Pseudo device: whatever this PC is playing. */
+export const DESKTOP = 'desktop';
+const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 
 try { Object.assign(audio, JSON.parse(localStorage.getItem(KEY)) ?? {}, { running: false }); } catch { /* fresh station */ }
 const remember = () => localStorage.setItem(KEY, JSON.stringify({ wanted: audio.wanted, deviceId: audio.deviceId }));
 
 export const audioPossible = () => Boolean(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode);
+
+export const desktopPossible = () => audioPossible() && Boolean(navigator.mediaDevices.getDisplayMedia);
+
+/** The desktop app answers this request itself; a browser shows its own picker. */
+async function desktopStream() {
+  const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { ...RAW, suppressLocalAudioPlayback: false }, systemAudio: 'include' });
+  s.getVideoTracks().forEach((t) => t.stop()); // only the sound is of interest
+  if (!s.getAudioTracks().length) throw new Error('Es wurde kein Ton freigegeben. Im Auswahlfenster den ganzen Bildschirm wählen und „Audio teilen“ einschalten.');
+  return s;
+}
 
 export async function devices() {
   if (!audioPossible()) return [];
@@ -29,8 +42,8 @@ export async function startAudio({ deviceId = audio.deviceId, force = false } = 
   remember();
   try {
     if (!audioPossible()) throw new Error('Der Browser erlaubt Audio nur auf dem Master selbst (localhost), über HTTPS oder mit dem Kiosk-Startskript.');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: {
-      ...(deviceId && { deviceId: { exact: deviceId } }), echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const desktop = deviceId === DESKTOP;
+    stream = desktop ? await desktopStream() : await navigator.mediaDevices.getUserMedia({ audio: { ...(deviceId && { deviceId: { exact: deviceId } }), ...RAW } });
     ctx = new AudioContext({ latencyHint: 'interactive' });
     await ctx.audioWorklet.addModule('/js/beat-worklet.js');
     const node = new AudioWorkletNode(ctx, 'beat-detector', { numberOfOutputs: 1, channelCount: 2, channelCountMode: 'max' });
@@ -44,24 +57,29 @@ export async function startAudio({ deviceId = audio.deviceId, force = false } = 
     const track = stream.getAudioTracks()[0];
     // USB interface unplugged: keep trying, the show free-runs meanwhile.
     track.onended = () => { audio.error = 'Audiogerät getrennt'; cleanup(); send({ t: 'audioStop' }); again(); emit('audio'); };
+    audio.name = desktop ? 'Desktop-Audio' : track.label || 'Audio-Eingang';
     audio.running = true;
-    send({ t: 'audioStart', name: track.label || 'Audio-Eingang', force });
+    send({ t: 'audioStart', name: audio.name, force });
   } catch (e) {
     cleanup();
-    audio.error = { NotAllowedError: 'Mikrofon-/Line-In-Zugriff wurde nicht erlaubt.', NotFoundError: 'Kein Audio-Eingang gefunden.', OverconstrainedError: 'Das gewählte Audiogerät ist nicht angeschlossen.' }[e.name] ?? e.message;
+    audio.error = { NotAllowedError: deviceId === DESKTOP ? 'Desktop-Audio wurde nicht freigegeben oder ist hier nicht verfügbar.' : 'Mikrofon-/Line-In-Zugriff wurde nicht erlaubt.', NotFoundError: 'Kein Audio-Eingang gefunden.', OverconstrainedError: 'Das gewählte Audiogerät ist nicht angeschlossen.' }[e.name] ?? e.message;
     if (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') again();
   }
   emit('audio');
 }
 
-function again() { clearTimeout(retry); if (audio.wanted) retry = setTimeout(() => startAudio(), 5000); }
+/** Browsers share desktop sound only after a click. The desktop app does not need one. */
+const canRestart = () => audio.deviceId !== DESKTOP || Boolean(window.lightdesk);
+
+function again() { clearTimeout(retry); if (audio.wanted && canRestart()) retry = setTimeout(() => startAudio(), 5000); }
 
 export function stopAudio() { audio.wanted = false; remember(); cleanup(); send({ t: 'audioStop' }); emit('audio'); }
 
 on('access', (m) => {
   if (m.status !== 'ok' || m.mobile) return;
-  if (audio.running) send({ t: 'audioStart', name: stream.getAudioTracks()[0].label || 'Audio-Eingang' });
-  else if (audio.wanted) startAudio();
+  if (audio.running) send({ t: 'audioStart', name: audio.name });
+  else if (audio.wanted && canRestart()) startAudio();
+  else if (audio.wanted) { audio.error = 'Desktop-Audio muss im Browser nach jedem Neuladen von Hand gestartet werden.'; emit('audio'); }
 });
 on('audioDenied', (m) => {
   if (!audio.running) return;

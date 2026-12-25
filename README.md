@@ -17,10 +17,11 @@ Auf der [Release-Seite](../../releases) die passende Datei laden, in einen eigen
 | Windows 10/11 | `LightDesk-Portable.exe` | Doppelklick |
 | Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, dann `./LightDesk-x86_64.AppImage` |
 
-LightDesk öffnet sich im Vollbild. Gleichzeitig läuft der Server für DJ-PC, Tablet und Handy auf Port 8090. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
+LightDesk öffnet sich in einem normalen Fenster. Gleichzeitig läuft der Server für DJ-PC, Tablet und Handy auf Port 8090. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
 
 - **PIN zum Bearbeiten:** anfangs **1234**, bitte gleich unter *Bearbeiten → System* ändern.
-- **Fenster statt Vollbild:** `F11`. **Beenden:** *Bearbeiten → System → LightDesk beenden* oder `Alt+F4`.
+- **Vollbild:** Knopf oben rechts oder `F11`. Solange die Oberfläche gesperrt ist, führt nur PIN oder Muster wieder hinaus: Knopf, `F11`, `Esc` und `Alt+F4` sind dann blockiert. `Strg+Alt+Entf`, die Windows-Taste und den Task-Manager kann LightDesk nicht sperren.
+- **Beenden:** Fenster schließen oder *Bearbeiten → System → LightDesk beenden*.
 - **Windows warnt beim ersten Start** („Der Computer wurde durch Windows geschützt“), weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
 - **Firewall:** Beim ersten Start den Zugriff für private Netzwerke erlauben, sonst erreichen DJ-PC und Handy den Server nicht.
 
@@ -74,14 +75,23 @@ scripts\windows\kiosk.bat http://192.168.200.10:8090
 scripts/linux/kiosk.sh http://192.168.200.10:8090
 ```
 
-Das Skript öffnet Chrome, Chromium oder Edge im Vollbild und erlaubt den Audio-Eingang. Ohne das Skript geben Browser Audio nur über `localhost` oder HTTPS frei. Kiosk beenden: `Alt+F4`.
+Das Skript öffnet Chrome, Chromium oder Edge im Vollbild und erlaubt den Audio-Eingang. Ohne das Skript geben Browser Audio nur über `localhost` oder HTTPS frei. Kiosk beenden: `Alt+F4`. Die Vollbild-Sperre mit PIN gibt es nur im fertigen Programm, ein Browser lässt sich immer mit der Tastatur verlassen.
 
 ### Musik anschließen
 
-Line-In oder USB-Audio am DJ-PC anschließen, dort *Bearbeiten → Musik & Ruhephasen* öffnen, Eingang wählen und die Analyse starten. Die Station merkt sich das und startet die Analyse künftig selbst.
+Unter *Bearbeiten → Musik & Ruhephasen* den Eingang wählen und die Analyse starten. Der Pegel daneben zeigt sofort, ob Ton ankommt. Die Station merkt sich die Wahl und startet die Analyse künftig selbst.
+
+- **Line-In oder USB-Audio** am DJ-PC, z. B. vom Mischpult.
+- **Desktop-Audio:** alles, was dieser PC gerade abspielt. Klappt mit dem fertigen Programm unter Windows und Linux (PulseAudio oder PipeWire) ohne Kabel. Chrome und Edge unter Windows fragen dafür nach jedem Neuladen nach der Bildschirmfreigabe, dort „Systemaudio“ einschalten. Browser unter Linux liefern kein Desktop-Audio.
+
+So verhält sich die Show:
+
 
 - **Auto-Sync** folgt der erkannten BPM. Tippen auf TAP oder ±1 übernimmt von Hand.
-- **Ruhephase:** Bleiben Bass und Beat einige Sekunden aus, werden Bewegungen langsam und das Licht ruhig. Mit dem Drop geht es weiter.
+- **Ruhephase:** Bleiben Bass und Beat einige Sekunden aus, bleiben ein schwaches Grundlicht und wenige weiße Beams. In langen Pausen wird es fast dunkel, nur beim DJ steht noch ein Beam.
+- **Drop:** Mit dem Beat geht sofort die ganze Fläche an und fällt nach einigen Beats ins Muster zurück.
+- **Phrasen:** Farben und Muster wechseln alle 16 oder 32 Beats oder beim Drop, nicht auf jedem Schlag.
+- **BPM-Kurve** oben: Tempo und Energie der letzten 20 Minuten, Ruhephasen blau.
 - **Signalausfall:** Bei gezogenem Kabel läuft die Show mit der letzten BPM weiter.
 
 Ohne Browser geht es mit dem Audio-Helper (benötigt [ffmpeg](https://ffmpeg.org)):
@@ -89,6 +99,8 @@ Ohne Browser geht es mit dem Audio-Helper (benötigt [ffmpeg](https://ffmpeg.org
 ```
 node tools/audio-helper.js --list
 node tools/audio-helper.js --url ws://192.168.200.10:8090/ws --device "Line In (USB Audio)"
+# Desktop-Audio unter Linux ohne LightDesk-Programm
+parec -d @DEFAULT_MONITOR@ --format=s16le --channels=1 --rate=44100 | node tools/audio-helper.js --stdin --url ws://192.168.200.10:8090/ws
 ```
 
 ### Handy und Tablet
@@ -108,16 +120,36 @@ Für die fertigen Programme genügt eine Verknüpfung im Autostart des Systems. 
 
 | Bereich | Verhalten |
 | --- | --- |
-| Programme | Wechsel mit Überblendung. *Auto-Mix* wechselt nach einer einstellbaren Zahl von Beats selbst. |
-| Farben | Färben die Washer um, das Muster des Programms läuft weiter. |
+| Genre | Passt Tempo, Überblendung, Strobe und Ruhephasen an die Musik an (siehe unten). *Auto* erkennt den Stil selbst. |
+| PEAK | Für 20 Sekunden mehr Licht und Bewegung. Noch einmal tippen beendet es. |
+| Programme | In fünf Gruppen, Wechsel mit Überblendung. *Auto-Mix* wechselt nach einer einstellbaren Zahl von Beats selbst. |
+| Auswahl gilt für | Programme und Farben für alles, nur für Washer oder nur für Heads. So laufen zwei Programme gleichzeitig. |
+| Farb-Pool | Mehrere Farben gleichzeitig wählen. Programme mit dem Schild *Pool* nutzen sie, alle anderen behalten ihre festen Farben. |
+| Override | Färbt alles in einer Farbe, bis die Zeit abläuft. Das Muster läuft weiter. |
+| Washer, Heads | Eigener Dimmer je Gruppe. Pause friert die Gruppe ein, auch der Auto-Mix lässt sie dann in Ruhe. |
 | Specials | Strobe und Blinder wirken sofort und nur solange gehalten. Discokugel und Blackouts schalten um. |
 | Grundlicht | Parkt den Floor in ruhigem Licht. Die Bühne bleibt frei. Noch einmal tippen oder ein Programm wählen gibt ihn zurück. |
 | Szenen / Show | Szenen für Bühne oder Fasching mit *Zurück* und *Weiter*. |
 | Bühne | Eigener Dimmer. *Läuft mit Floor* oder *Unabhängig*. |
 
-Farben und Specials können nach einer eingestellten Zeit von selbst enden, der Balken im Button zeigt den Rest. Lässt eine Station die Verbindung fallen, endet ein gehaltener Strobe von selbst.
+Override und Specials können nach einer eingestellten Zeit von selbst enden, der Balken im Button zeigt den Rest. Lässt eine Station die Verbindung fallen, endet ein gehaltener Strobe von selbst.
 
-**Was gewinnt?** Von unten nach oben: Programm mit Farbe → Grundlicht → Szene → Discokugel → Standlicht → Strobe/Blinder (nicht auf Standlicht) → Blackout (außer Lampen mit „Bei Blackout anlassen“). Außerhalb der Betriebszeit ersetzt Putzlicht oder Standby alles.
+**Was gewinnt?** Von unten nach oben: Programm → Override → Grundlicht → Szene → Discokugel → Standlicht → Strobe/Blinder (nicht auf Standlicht) → Blackout (außer Lampen mit „Bei Blackout anlassen“). Außerhalb der Betriebszeit ersetzt Putzlicht oder Standby alles.
+
+### Genres
+
+| Profil | Verhalten | *Auto* wählt es bei |
+| --- | --- | --- |
+| MIX | die allgemeinen Einstellungen, alle Programme | allem, was sonst nicht passt |
+| HOUSE / TECHNO | lange, weiche Bewegungen, zwei Farben oder Weiß | 118–136 BPM |
+| DnB CHILL | halbes Tempo, schwebende Flächen, Strobe halb so stark | 160–185 BPM, gebrochener Beat, wenig Bass |
+| DnB NEURO | harte Beam-Schnitte, kurzer Strobe beim Drop, stehende Beams in Ruhephasen | 160–185 BPM, gebrochener Beat, viel Bass |
+| HARDTEKK | schnelle Chaser in Rot/Weiß, Strobe beim Drop und bei viel Bass | 145–200 BPM, gerader Beat |
+
+- *Auto* braucht etwa eine halbe Minute Musik und bleibt mindestens 45 Sekunden bei einem Profil. Halb oder doppelt gemessenes Tempo rechnet es um. Ein Tipp auf ein Genre schaltet *Auto* ab.
+- Ein Tipp auf ein Genre startet auch ein passendes Programm. *Auto* wechselt Programme nur, wenn der Auto-Mix läuft.
+- Alles ist unter *Bearbeiten → Genres* einstellbar. Bei laufender Musik stehen dort die Messwerte. Die Grenzen sind an künstlichen Signalen abgestimmt und müssen vermutlich an echte Musik angepasst werden.
+- Automatische Strobe-Akzente dauern höchstens eine Sekunde, haben mindestens 16 Beats Abstand und kommen nie in Ruhephasen. Ganz abschalten: *Bearbeiten → System → Strobe*.
 
 **Zeitplan:** Öffnet und schließt den Floor zu festen Zeiten, anfangs ausgeschaltet. Vor dem Schließen läuft ein Countdown. Verlängern geht nur mit PIN oder Muster.
 
@@ -127,9 +159,11 @@ Farben und Specials können nach einer eingestellten Zeit von selbst enden, der 
 
 Alles liegt im Ordner `data/` neben dem Programm, nichts in der Registry, in `%APPDATA%` oder `~/.config`. Zum Umziehen Programm und `data/` zusammen auf einen anderen PC oder USB-Stick kopieren. Beide Programme können denselben Ordner nutzen: `.exe` und `.AppImage` nebeneinander legen. Nur kopieren, wenn LightDesk beendet ist.
 
+**Nach einem Update:** Eine vorhandene Show behält ihre Programme. Die neuen kommen mit der Beispielshow unter *Showfiles*. Die eigene Show vorher speichern.
+
 | Datei | Inhalt |
 | --- | --- |
-| `data/shows/*.ldshow.json` | Showfiles: Geräte, Patch, Raum, Grenzen, Programme, Farben, Specials, Szenen, Stand- und Grundlicht |
+| `data/shows/*.ldshow.json` | Showfiles: Geräte, Patch, Raum, Grenzen, Programme, Genres, Farben, Specials, Szenen, Stand- und Grundlicht |
 | `data/show.json` | Arbeitskopie. Jede Änderung landet sofort hier, im Showfile erst mit *Speichern* |
 | `data/backups/` | die letzten fünf Stände je Show |
 | `data/system.json` | Art-Net, PIN (als Hash), Zeitplan, Mobilfreigabe, Musik |
@@ -142,7 +176,7 @@ PIN vergessen: LightDesk beenden, in `data/system.json` den ganzen Block `"auth"
 
 ## Sicherheit im Betrieb
 
-- Strobe-Licht kann epileptische Anfälle auslösen. Gäste am Eingang darauf hinweisen und die örtlichen Vorschriften beachten.
+- Strobe-Licht kann epileptische Anfälle auslösen. Gäste am Eingang darauf hinweisen und die örtlichen Vorschriften beachten. Die Genres DnB NEURO und HARDTEKK sowie PEAK bei HOUSE / TECHNO lösen kurze Strobes selbst aus.
 - LightDesk ist keine Sicherheitstechnik. Notbeleuchtung und Fluchtwege dürfen nicht davon abhängen, auch nicht über das Standlicht.
 - Beim Beenden sendet LightDesk ein letztes Bild ohne Strobe und Nebel. Was Lampen ohne Signal tun, bestimmt der Node.
 
@@ -153,7 +187,7 @@ PIN vergessen: LightDesk beenden, in `data/system.json` den ganzen Block `"auth"
 | `LIGHTDESK_PORT` | `8090` | Port der Weboberfläche |
 | `LIGHTDESK_HOST` | `0.0.0.0` | `127.0.0.1` sperrt den Zugriff aus dem Netz |
 | `LIGHTDESK_DATA` | `data/` neben dem Programm | anderer Datenordner |
-| `LIGHTDESK_WINDOWED=1` | aus | Fenster statt Vollbild |
+| `LIGHTDESK_KIOSK=1` | aus | startet gleich im Vollbild, z. B. für den Autostart |
 | `LIGHTDESK_ARTNET=off`, `LIGHTDESK_MIDI=off` | an | zum Ausprobieren ohne Anlage |
 | `LIGHTDESK_TIMER_SLACK_MS` | Windows `16`, Linux `1.5` | Windows-Timer sind ungenau, deshalb wartet LightDesk dort aktiv und belegt dafür knapp die Hälfte eines CPU-Kerns. Kleinere Werte sparen Leistung, der Takt schwankt dann. |
 

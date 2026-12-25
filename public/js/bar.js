@@ -1,5 +1,7 @@
 import { h } from './dom.js';
 import { confirmExtend, unlock } from './lock.js';
+import { screenButton } from './screen.js';
+import { sparkline } from './sparkline.js';
 import { S, clockText, emit, localTime, masterDate, on, send } from './store.js';
 
 const gb = (b) => (b / 2 ** 30).toFixed(1).replace('.', ',');
@@ -12,11 +14,10 @@ export function statusBar(el, { isEditing }) {
   const plan = h('div', { class: 'plan' });
   const cpu = h('span', {}); const ram = h('span', {}); const net = h('span', {});
   const time = h('time', { class: 'clock' });
-  const full = h('button', { class: 'btn icon', title: 'Vollbild', 'aria-label': 'Vollbild', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})) }, '⛶');
   const lock = h('button', { class: 'btn', onclick: () => (S.edit ? send({ t: 'lock' }) : unlock()) });
   el.replaceChildren(
     h('div', { class: 'bpm-box' }, bpm, h('div', { class: 'bpm-side' }, h('span', { class: 'dots' }, dots), source)),
-    phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, window.lightdesk ? null : full, lock);
+    sparkline(), phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, screenButton(), lock);
 
   const update = () => {
     const s = S.state;

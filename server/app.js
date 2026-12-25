@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Gatekeeper, accessToken, assertSecret, hashSecret, sameText } from './auth.js';
 import { ArtNetOutput } from './artnet.js';
 import { Engine, startLoop } from './engine.js';
+import { History, STEP_MS } from './history.js';
 import { Monitor } from './monitor.js';
 import { BUTTONS, FADERS, Midi, parseMidiMap } from './midi.js';
 import { Schedule } from './schedule.js';
@@ -14,10 +15,10 @@ import { Store } from './store.js';
 const UNDO_STEPS = 30;
 /** What a phone may send, by released area. Everything else is refused by the server, not just hidden. */
 const MOBILE_AREAS = {
-  dj: ['program', 'overlay', 'special', 'mood', 'autoMix', 'autoSync', 'speed', 'master', 'tempo'],
+  dj: ['program', 'overlay', 'pool', 'genre', 'genreAuto', 'peak', 'special', 'mood', 'autoMix', 'autoSync', 'speed', 'master', 'washMaster', 'headMaster', 'pause', 'tempo'],
   cues: ['cue', 'stageMode', 'stageLook', 'stageMaster', 'mood'],
 };
-const ALWAYS = ['ping', 'hold', 'lock', 'extend', 'access'];
+const ALWAYS = ['ping', 'hold', 'lock', 'extend', 'verify', 'access'];
 const LOOPBACK = ['127.0.0.1', '::1'];
 const finite = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
 
@@ -50,6 +51,7 @@ export class App {
     this.store.save('show', this.show);
     this.lineup = this.store.loadText('lineup').slice(0, LINEUP_MAX);
     this.monitor = new Monitor();
+    this.history = new History();
     this.gate = new Gatekeeper(system.auth);
     this.accessGate = new Gatekeeper(system.accessKey);
     const runtime = this.store.load('state', parseRuntime, () => parseRuntime());
@@ -86,6 +88,7 @@ export class App {
     this.timers = [
       setInterval(() => this.sendLive(), 80),
       setInterval(() => this.housekeeping(), 2000),
+      setInterval(() => this.recordHistory(), STEP_MS),
       setInterval(() => this.updateSchedule(), 1000),
     ];
   }
@@ -167,10 +170,16 @@ export class App {
 
   systemMessage() {
     const now = this.wallClock();
-    return { t: 'sys', ...this.system, now, tz: -new Date(now).getTimezoneOffset(), clients: this.clients.size, late: this.loop.stats.late };
+    return { t: 'sys', ...this.system, now, tz: -new Date(now).getTimezoneOffset(), music: this.engine.music(), clients: this.clients.size, late: this.loop.stats.late };
+  }
+
+  recordHistory() {
+    const s = this.engine.state();
+    this.broadcast({ t: 'hist', p: this.history.close({ bpm: s.bpm, calm: s.calm, heard: s.signal === 'ok' && s.tempoSource === 'audio' }) });
   }
 
   sendLive() {
+    this.history.addEnergy(this.engine.calmDetector.energy);
     const data = JSON.stringify({ t: 'live', f: this.engine.live(), e: this.engine.calmDetector.energy, b: this.engine.calmDetector.bass });
     // Skip stations with a backlog, live pictures are worthless when late.
     for (const c of this.clients.values()) if (c.ready && c.ws.readyState === 1 && c.ws.bufferedAmount < 64_000) c.ws.send(data);
@@ -205,6 +214,7 @@ export class App {
     if (!client.ready || wasReady) return;
     this.send(client, this.configMessage());
     this.send(client, { t: 'lineup', text: this.lineup });
+    this.send(client, { t: 'history', points: this.history.points });
     this.system ??= this.monitor.read();
     this.send(client, this.systemMessage());
     this.send(client, this.stateMessage());
@@ -296,13 +306,19 @@ export class App {
       const allowed = (dj && MOBILE_AREAS.dj.includes(m?.t)) || (cues && MOBILE_AREAS.cues.includes(m?.t)) || (edit && ['login', 'edit'].includes(m?.t));
       if (!allowed) throw new Error('Auf Mobilgeräten nicht freigegeben');
     }
-    if (e.closed && (['program', 'overlay', 'autoMix', 'master', 'stageMaster', 'stageMode', 'stageLook', 'cue', 'mood'].includes(m?.t) || (m?.t === 'special' && m.on))) {
+    if (e.closed && (['program', 'overlay', 'pool', 'genre', 'genreAuto', 'peak', 'autoMix', 'master', 'washMaster', 'headMaster', 'pause', 'stageMaster', 'stageMode', 'stageLook', 'cue', 'mood'].includes(m?.t) || (m?.t === 'special' && m.on))) {
       throw new Error('Außerhalb der Betriebszeit ist die Show gesperrt');
     }
     switch (m?.t) {
       // DJ mode: selecting and playing only. Nothing here can alter the stored show.
-      case 'program': return e.setProgram(m.id);
-      case 'overlay': return e.setOverlay(m.id ?? null);
+      case 'program': return e.setProgram(m.id, m.target);
+      case 'overlay': return e.setOverlay(m.id ?? null, m.target);
+      case 'genre': return e.setGenre(m.id);
+      case 'genreAuto': return e.setGenreAuto(m.on === true);
+      case 'peak': return e.setPeak(m.on === true);
+      case 'pause': return e.setPause(m.layer, m.on === true);
+      case 'washMaster': case 'headMaster': { const v = finite(m.v, 0, 1); return v === null ? undefined : e.setLayerMaster(m.t === 'washMaster' ? 'wash' : 'heads', v); }
+      case 'pool': return e.setPool(m.id, m.on ?? !e.pool.includes(m.id));
       case 'special': return e.setSpecial(m.id, m.on === true, client.id);
       case 'hold': return e.keepHold(client.id);
       case 'autoMix': return e.setAutoMix(m.on === true);
@@ -322,6 +338,8 @@ export class App {
           this.send(client, { t: 'extend', ok: r.ok, done, wait: r.wait });
         });
       }
+      // Confirms the secret for something local (leaving full screen) without unlocking the edit mode.
+      case 'verify': return this.gate.check(m.secret, client.address).then((r) => this.send(client, { t: 'verify', ok: r.ok, wait: r.wait }));
       case 'ping': return this.send(client, { t: 'pong', at: m.at });
 
       case 'audioStart': return this.claimAudio(client, m);

@@ -1,5 +1,6 @@
 import { fader, gradient, h } from './dom.js';
 import { roomView } from './room.js';
+import { CATEGORIES, POOL } from '/shared/colors.js';
 import { S, clockText, masterDate, on, send } from './store.js';
 
 const STAGE_COLORS = [['Warm', { color: '#ffc890' }, '#ffc890'], ['Weiß', { color: '#ffffff' }, '#ffffff'], ['Amber', { color: '#000000', amber: 1, white: 0.2 }, '#ffa030'], ['Rot', { color: '#ff0010' }, '#ff0010'],
@@ -35,18 +36,97 @@ function tile({ cls = '', label, hint, swatch, press, release, title }) {
 
 const st = () => S.state;
 
-export function programTiles() {
-  return S.show.programs.map((p) => {
-    const t = tile({ cls: 'program', label: p.name, hint: p.hint, press: () => send({ t: 'program', id: p.id }) });
-    t.refresh = () => { t.set(st().program === p.id && st().mood === null); t.classList.toggle('calm', st().calm); };
+/** Which lamps the next tap on a program or an override is meant for. Belongs to this station only. */
+let target = 'all';
+export function targetPicker() {
+  const LIST = [['all', 'Alles'], ['wash', 'Nur Washer'], ['heads', 'Nur Heads']];
+  const el = h('div', { class: 'seg target', role: 'group', 'aria-label': 'Auswahl gilt für' }, LIST.map(([k, l]) => h('button', { onclick: () => { target = k; draw(); } }, l)));
+  const draw = () => [...el.children].forEach((b, i) => { const on = LIST[i][0] === target; b.classList.toggle('sel', on); b.classList.toggle('narrow', on && target !== 'all'); b.setAttribute('aria-pressed', on); });
+  draw();
+  return el;
+}
+
+/** Quick choice of the music style, its automatic mode and the push button. */
+export function genreBar() {
+  const auto = h('button', { class: 'auto', onclick: () => send({ t: 'genreAuto', on: !st().genreAuto }) }, 'Auto');
+  const list = S.show.genres.map((g) => { const b = h('button', { onclick: () => send({ t: 'genre', id: g.id }) }, g.name); b.g = g; return b; });
+  const peak = tile({ cls: 'peak', label: 'PEAK', title: 'Kurz mehr Licht und Bewegung', press: () => send({ t: 'peak', on: !st().peak }) });
+  const el = h('div', { class: 'genres' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Musikrichtung' }, auto, list), peak);
+  el.refresh = () => {
+    auto.classList.toggle('narrow', st().genreAuto); auto.classList.toggle('sel', st().genreAuto); auto.setAttribute('aria-pressed', st().genreAuto);
+    list.forEach((b) => { const on = b.g.id === st().genre; b.classList.toggle('sel', on); b.classList.toggle('narrow', on); b.setAttribute('aria-pressed', on); });
+    peak.set(Boolean(st().peak), st().peak);
+  };
+  return el;
+}
+
+/** Dimmer and pause of one layer. */
+export function layerControl(key, label) {
+  const f = fader({ label, get: () => st()[key === 'wash' ? 'washMaster' : 'headMaster'], set: (v) => send({ t: key === 'wash' ? 'washMaster' : 'headMaster', v }) });
+  const b = h('button', { class: 'btn big toggle', onclick: () => send({ t: 'pause', layer: key, on: !st().paused[key] }) });
+  const el = h('div', { class: 'layer-control' }, f, b);
+  el.refresh = () => { const p = st().paused[key]; f.update(); b.textContent = p ? '▶' : 'II'; b.classList.toggle('sel', p); b.setAttribute('aria-label', `${label} ${p ? 'weiterlaufen lassen' : 'anhalten'}`); b.title = p ? 'weiterlaufen lassen' : 'anhalten'; };
+  return el;
+}
+
+/** Colours a program shows right now: its own, or whatever is switched on in the pool. */
+function paletteOf(p) {
+  const l = p.wash.level > 0 ? p.wash : p.heads;
+  return l.colorSource === 'pool' ? POOL.filter((c) => st().pool.includes(c.id)).map((c) => c.css) : l.colors;
+}
+const usesPool = (p) => (p.wash.level > 0 && p.wash.colorSource === 'pool') || (p.heads.level > 0 && p.heads.colorSource === 'pool');
+
+export function programTiles(category) {
+  return S.show.programs.filter((p) => p.category === category).map((p) => {
+    const t = tile({ cls: 'program', label: p.name, hint: p.hint, press: () => send({ t: 'program', id: p.id, target }) });
+    const line = h('i', { class: 'palette' }); t.append(line);
+    const tag = h('span', { class: 'left' }); t.append(tag);
+    t.refresh = () => { line.style.background = gradient(paletteOf(p)); const w = st().program === p.id; const hd = st().headProgram === p.id;
+      tag.textContent = w !== hd ? (w ? 'Washer' : 'Heads') : usesPool(p) ? 'Pool' : '';
+      t.set((w || hd) && st().mood === null); t.classList.toggle('calm', st().calm); };
     return t;
   });
 }
 
+/** Category tabs for the programs; a dot marks where the running program lives. */
+export function categoryTabs(rebuild) {
+  const used = CATEGORIES.filter(([k]) => S.show.programs.some((p) => p.category === k));
+  const stored = pref.get('category', '');
+  const current = used.some(([k]) => k === stored) ? stored : used[0][0];
+  const el = h('div', { class: 'seg', role: 'tablist' }, used.map(([k, l]) => h('button', { role: 'tab', class: k === current ? 'sel' : '', 'aria-selected': `${k === current}`, onclick: () => { pref.set('category', k); rebuild(); } }, l)));
+  el.refresh = () => { const run = S.show.programs.filter((p) => p.id === st().program || p.id === st().headProgram).map((p) => p.category); [...el.children].forEach((b, i) => b.classList.toggle('live', run.includes(used[i][0]))); };
+  return { el, current };
+}
+
+export function poolTiles() {
+  return POOL.map((c) => {
+    const t = tile({ cls: 'overlay pool', label: c.name, swatch: c.css, press: () => send({ t: 'pool', id: c.id, on: !st().pool.includes(c.id) }) });
+    t.refresh = () => { const on = st().pool.includes(c.id); t.set(on); t.title = on && st().pool.length === 1 ? 'Eine Farbe bleibt immer an' : ''; };
+    return t;
+  });
+}
+
+/** Pool (which colours may programs use) or override (everything in one colour now). */
+export function colorArea(rebuild) {
+  const which = pref.get('colors', 'pool');
+  const tiles = which === 'pool' ? poolTiles() : overlayTiles();
+  const button = (k, l) => h('button', { role: 'tab', class: k === which ? 'sel' : '', 'aria-selected': `${k === which}`, onclick: () => { pref.set('colors', k); rebuild(); } }, l);
+  const over = button('override', 'Override');
+  const el = h('div', { class: 'seg', role: 'tablist' }, button('pool', 'Farb-Pool'), over);
+  const note = h('p', { class: 'area-note' });
+  const head = { refresh() {
+    const s = st(); const run = S.show.programs.filter((x) => x.id === s.program || x.id === s.headProgram); const o = S.show.overlays.find((x) => x.id === s.overlay?.id);
+    over.classList.toggle('live', Boolean(o));
+    note.textContent = o ? `Override aktiv: ${o.name}` : which === 'override' ? 'Färbt sofort alles um' : run.some(usesPool) ? 'Das Programm nutzt diese Farben' : 'Das Programm hat feste Farben';
+  } };
+  return { el, note, tiles, all: [...tiles, head] };
+}
+
 export function overlayTiles() {
   return S.show.overlays.map((o) => {
-    const t = tile({ cls: 'overlay', label: o.name, swatch: gradient(o.colors), press: () => send({ t: 'overlay', id: st().overlay?.id === o.id ? null : o.id }) });
-    t.refresh = () => { const a = st().overlay; t.set(a?.id === o.id, a?.id === o.id ? a : null); };
+    const t = tile({ cls: 'overlay', label: o.name, swatch: gradient(o.colors), press: () => send({ t: 'overlay', id: target === 'all' ? (active() ? null : o.id) : st().overlays[target] === o.id ? null : o.id, target }) });
+    const active = () => Object.values(st().overlays).includes(o.id);
+    t.refresh = () => { const a = st().overlay; t.set(active(), a?.id === o.id ? a : null); };
     return t;
   });
 }
@@ -97,7 +177,7 @@ export function cueControls() {
   } };
 }
 
-const area = (title, cls, extra, ...children) => h('section', { class: `area ${cls}` }, h('header', {}, h('h2', {}, title), extra), ...children);
+const area = (title, cls, extra, ...children) => h('section', { class: `area ${cls}` }, h('header', {}, typeof title === 'string' ? h('h2', {}, title) : title, extra), ...children);
 const grid = (tiles, cols) => h('div', { class: 'grid', style: { '--cols': cols } }, tiles);
 
 export function djView() {
@@ -111,6 +191,7 @@ export function djView() {
   const sync = h('button', { class: 'btn big toggle', onclick: () => send({ t: 'autoSync', on: !st().autoSync }) }, 'Auto-Sync');
   const speeds = [[0.5, '½×'], [1, '1×'], [2, '2×']].map(([v, l]) => { const b = h('button', { class: 'btn big', onclick: () => send({ t: 'speed', v }) }, l); b.v = v; return b; });
   const master = fader({ label: 'Floor', get: () => st().master, set: (v) => send({ t: 'master', v }), id: 'f-floor' });
+  const washers = layerControl('wash', 'Washer'); const heads = layerControl('heads', 'Heads');
   const stage = fader({ label: 'Bühne', get: () => st().stageMaster, set: (v) => send({ t: 'stageMaster', v }), id: 'f-stage' });
   const follow = h('button', { class: 'btn big toggle', onclick: () => send({ t: 'stageMode', v: st().stageMode === 'follow' ? 'manual' : 'follow' }) });
   const room = roomView();
@@ -120,25 +201,27 @@ export function djView() {
   const showCorner = () => { cornerBody.replaceChildren(corner === 'room' ? room : lineup); cornerButtons.forEach((b) => b.classList.toggle('sel', b.k === corner)); room.draw(); };
   const strip = h('div', { class: 'strip' },
     h('div', { class: 'tempo' }, tap, h('div', { class: 'tempo-keys' }, nudge(-1), nudge(1), sync, speeds)),
-    h('div', { class: 'faders' }, master, access.cues ? h('div', { class: 'stage-row' }, stage, follow) : null),
+    h('div', { class: 'faders' }, master, h('div', { class: 'layer-row' }, washers, heads), access.cues ? h('div', { class: 'stage-row' }, stage, follow) : null),
     h('div', { class: 'corner' }, h('div', { class: 'corner-tabs' }, cornerButtons), cornerBody));
 
   const body = h('div', { class: 'dj-body' });
   const tabs = [access.dj && ['club', 'Club'], access.cues && ['show', 'Szenen / Show']].filter(Boolean).map(([k, l]) => { const b = h('button', { class: 'tab', role: 'tab', onclick: () => { tab = k; pref.set('tab', k); build(); } }, l); b.k = k; return b; });
   const closed = h('div', { class: 'shut', hidden: true });
-  const el = h('div', { class: 'dj' }, h('nav', { class: 'tabs', role: 'tablist' }, tabs), body, strip, closed);
+  const picker = h('div', { class: 'target-box' }, h('span', {}, 'Auswahl gilt für'), targetPicker());
+  const genreBox = h('div', { class: 'genre-box', hidden: !access.dj }); let genres;
+  const el = h('div', { class: 'dj' }, h('nav', { class: 'tabs', role: 'tablist' }, tabs, genreBox, picker), body, strip, closed);
 
-  const columns = (n) => (n > 9 ? 4 : n > 4 ? 3 : 2);
+  const columns = (n) => (n > 4 ? 3 : 2);
 
   function clubTab() {
-    const programs = programTiles(); const overlays = overlayTiles();
+    const cat = categoryTabs(build); const programs = programTiles(cat.current); const colors = colorArea(build);
     const mix = h('button', { class: 'btn toggle', onclick: () => send({ t: 'autoMix', on: !st().autoMix }) }, 'Auto-Mix');
     mix.refresh = () => { mix.classList.toggle('sel', st().autoMix); mix.setAttribute('aria-pressed', st().autoMix); };
     const sp = specialTiles(); const mo = moodTiles();
-    tiles = [...programs, ...overlays, ...sp, ...mo, mix];
+    tiles = [...programs, cat.el, ...colors.all, ...sp, ...mo, mix];
     return h('div', { class: 'club' },
-      area('Programme', 'programs', mix, grid(programs, columns(programs.length))),
-      area('Farben', 'overlays', null, grid(overlays, overlays.length > 8 ? 3 : 2)),
+      area(cat.el, 'programs', mix, grid(programs, columns(programs.length))),
+      area(colors.el, 'overlays', null, colors.note, grid(colors.tiles, colors.tiles.length > 8 ? 3 : 2)),
       h('div', { class: 'stack' }, area('Specials', 'specials', null, grid(sp, 2)), mo.length ? area('Grundlicht Floor', 'moods', null, grid(mo, 2)) : null));
   }
 
@@ -165,6 +248,7 @@ export function djView() {
 
   function build() {
     tiles.forEach((t) => t.dispose?.());
+    genres = genreBar(); genreBox.replaceChildren(genres);
     body.replaceChildren(tab === 'show' ? showTab() : clubTab());
     tabs.forEach((b) => { b.classList.toggle('sel', b.k === tab); b.setAttribute('aria-selected', b.k === tab); });
     refresh(); drawLineup();
@@ -172,12 +256,13 @@ export function djView() {
 
   function refresh() {
     const s = st();
-    tiles.forEach((t) => t.refresh?.());
+    tiles.forEach((t) => t.refresh?.()); genres.refresh();
     sync.classList.toggle('sel', s.autoSync); sync.setAttribute('aria-pressed', s.autoSync);
     speeds.forEach((b) => b.classList.toggle('sel', b.v === s.speed));
     follow.textContent = s.stageMode === 'follow' ? 'Läuft mit Floor' : 'Unabhängig';
     follow.classList.toggle('sel', s.stageMode === 'follow');
-    master.update(); stage.update();
+    master.update(); stage.update(); washers.refresh(); heads.refresh();
+    picker.hidden = tab !== 'club';
     const p = s.plan;
     closed.hidden = !p.closed;
     if (p.closed) closed.replaceChildren(h('div', {}, h('strong', {}, p.closed === 'cleaning' ? 'Putzlicht' : 'Standby'),
@@ -199,7 +284,8 @@ export function djView() {
   let minute = '';
   off.push(on('state', refresh), on('config', build), on('lineup', drawLineup), on('live', () => { if (corner === 'room') room.draw(); }),
     on('second', () => { tiles.forEach((t) => t.refresh?.()); const m = clockText(masterDate()); if (m !== minute) { minute = m; drawLineup(); } }));
-  const smooth = setInterval(() => { if (st()?.overlay?.duration || st()?.specials.length) tiles.forEach((t) => t.refresh?.()); }, 100);
+  const smooth = setInterval(() => { if (st()?.peak) genres.refresh();
+    if (st()?.overlay?.duration || st()?.specials.length) tiles.forEach((t) => t.refresh?.()); }, 100);
   build(); showCorner();
   return { el, dispose: () => { off.forEach((f) => f()); clearInterval(smooth); tiles.forEach((t) => t.dispose?.()); } };
 }
