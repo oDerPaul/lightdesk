@@ -12,7 +12,7 @@ import { assertWritable, dataDir } from './paths.js';
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const data = dataDir({ env: process.env, packaged: app.isPackaged, execPath: process.execPath, root });
-let server = null; let win = null; let url = null; let log = null; let quitting = false; let asking = false;
+let server = null; let win = null; let url = null; let log = null; let quitting = false; let asking = false; let role = null;
 
 function fatal(title, text) {
   dialog.showErrorBox(title, text);
@@ -56,7 +56,11 @@ function startServer() {
   server.stderr.on('data', (d) => log.write(d));
   server.on('message', (m) => {
     if (m.error) configError = m.error;
-    if (m.ready) { url = m.ready; if (!win) openWindow(); }
+    if (!m.ready) return;
+    role = m.role;
+    const moved = url !== null && url !== m.ready; // another role listens on another address
+    url = m.ready;
+    if (!win) openWindow(); else if (moved) load();
   });
   server.on('error', (e) => log.write(`${e.stack}\n`));
   server.on('exit', (code) => {
@@ -103,7 +107,7 @@ const kiosk = new Kiosk({
 async function askQuit() {
   if (asking || !kiosk.mayClose()) return;
   asking = true;
-  const { response } = await dialog.showMessageBox(win, { type: 'warning', title: 'LightDesk', message: 'LightDesk wirklich beenden?', detail: 'Die Lichtsteuerung stoppt dann für alle Stationen.', buttons: ['Weiterlaufen lassen', 'Beenden'], defaultId: 0, cancelId: 0, noLink: true });
+  const { response } = await dialog.showMessageBox(win, { type: 'warning', title: 'LightDesk', message: 'LightDesk wirklich beenden?', detail: role === 'slave' ? 'Das Licht läuft am FOH-PC weiter. Bedienung und Musikanalyse an diesem PC enden.' : 'Die Lichtsteuerung stoppt dann für alle Stationen.', buttons: ['Weiterlaufen lassen', 'Beenden'], defaultId: 0, cancelId: 0, noLink: true });
   asking = false;
   if (response === 1) quit();
 }

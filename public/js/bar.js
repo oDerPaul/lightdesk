@@ -14,7 +14,7 @@ export function statusBar(el, { isEditing }) {
   const plan = h('div', { class: 'plan' });
   const cpu = h('span', {}); const ram = h('span', {}); const net = h('span', {});
   const time = h('time', { class: 'clock' });
-  const lock = h('button', { class: 'btn', onclick: () => (S.edit ? send({ t: 'lock' }) : unlock()) });
+  const lock = h('button', { class: 'btn', onclick: () => (S.edit ? send({ t: 'lock' }) : unlock()), disabled: true }, 'Bearbeiten');
   el.replaceChildren(
     h('div', { class: 'bpm-box' }, bpm, h('div', { class: 'bpm-side' }, h('span', { class: 'dots' }, dots), source)),
     sparkline(), phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, screenButton(), lock);
@@ -26,8 +26,9 @@ export function statusBar(el, { isEditing }) {
     const heard = s.autoSync && s.signal === 'ok' && s.tempoSource === 'audio';
     source.textContent = `BPM ${heard ? 'AUDIO' : s.autoSync ? 'AUTO, KEIN SIGNAL' : s.tempoSource === 'tap' ? 'TAP' : 'MANUELL'}`;
     source.classList.toggle('warn', s.autoSync && !heard);
-    phase.textContent = s.plan.closed ? '' : s.calm ? 'Ruhephase' : s.signal === 'ok' ? 'Beat läuft' : '';
-    phase.classList.toggle('calm', s.calm);
+    const from = s.audio && { slave: 'DJ-PC', local: s.hadSlave ? 'FOH-PC' : '' }[s.audio.kind];
+    phase.textContent = s.plan.closed ? '' : s.calm ? 'Ruhephase' : s.signal === 'ok' ? `Beat ${from ? `vom ${from}` : 'läuft'}` : '';
+    phase.classList.toggle('calm', s.calm); phase.classList.toggle('warn', Boolean(s.audio?.fallback)); phase.title = s.audio?.fallback ? 'Die bevorzugte Audio-Quelle fehlt, die andere ist eingesprungen.' : '';
     lock.textContent = S.edit ? 'Sperren' : 'Bearbeiten';
     lock.classList.toggle('accent', S.edit); lock.hidden = !S.access.edit;
     planUpdate();
@@ -55,13 +56,17 @@ export function statusBar(el, { isEditing }) {
   };
 
   on('state', update); on('login', update); on('locked', update); on('access', update);
+  on('online', (v) => {
+    lock.disabled = !v; // nothing may be edited on a state that could be out of date
+    if (!v) { net.textContent = S.kind === 'slave' ? 'Master getrennt' : 'Keine Verbindung'; net.classList.add('bad'); }
+  });
   on('beat', () => dots.forEach((d, i) => d.classList.toggle('on', S.beat % 4 === i)));
   on('sys', (m) => {
     cpu.textContent = `CPU ${m.cpu} %`; cpu.classList.toggle('bad', m.cpu > 90);
     ram.textContent = `RAM ${gb(m.memUsed)} / ${gb(m.memTotal)} GB`; ram.classList.toggle('bad', m.memUsed / m.memTotal > 0.95);
     const a = S.state?.artnet;
-    net.textContent = `Art-Net ${!a?.enabled ? 'aus' : a.error ? 'Fehler' : 'OK'} · ${m.clients} ${m.clients === 1 ? 'Station' : 'Stationen'}`;
-    net.classList.toggle('bad', Boolean(a?.error)); net.title = a?.error ?? '';
+    net.textContent = `Art-Net ${!a?.enabled ? 'aus' : a.error ? 'Fehler' : 'OK'} · ${S.kind === 'slave' ? 'Master verbunden' : S.state?.hadSlave ? `DJ-PC ${S.state.slaves ? 'verbunden' : 'getrennt'}` : `${m.clients} ${m.clients === 1 ? 'Station' : 'Stationen'}`}`;
+    net.classList.toggle('bad', Boolean(a?.error) || Boolean(S.state?.hadSlave && !S.state.slaves)); net.title = a?.error ?? '';
   });
   setInterval(() => { time.textContent = clockText(masterDate()); planUpdate(); emit('second'); }, 500);
   update();

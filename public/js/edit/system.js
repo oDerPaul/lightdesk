@@ -1,11 +1,12 @@
 import { DESKTOP, audio, audioPossible, desktopPossible, devices, startAudio, stopAudio } from '../audio.js';
 import { h, notice } from '../dom.js';
 import { patternPad } from '../lock.js';
+import { nodeForm } from '../role.js';
 import { POOL } from '/shared/colors.js';
-import { S, edit, on } from '../store.js';
+import { S, edit, editWhole, on } from '../store.js';
 import { btn, check, color, confirmBtn, form, num, range, select, text } from './form.js';
 
-const set = (group, v) => edit('settings', { value: { ...S.settings, [group]: typeof v === 'object' ? { ...S.settings[group], ...v } : v } });
+const set = (group, v) => editWhole('settings', (now) => ({ ...now, [group]: typeof v === 'object' ? { ...now[group], ...v } : v }));
 let found = [];
 
 function music({ refresh }) {
@@ -22,11 +23,14 @@ function music({ refresh }) {
     bass.bar.style.transform = `scaleX(${S.live?.b ?? 0})`; energy.bar.style.transform = `scaleX(${S.live?.e ?? 0})`; };
   if (!found.length && audioPossible()) devices().then((d) => { if (d.length) { found = d; refresh(); } });
   const source = S.state.audio;
-  return h('div', {}, h('p', {}, source ? `Musik kommt von: ${source.name}${source.client === S.id ? ' (diese Station)' : ' (andere Station)'}` : 'Zurzeit analysiert keine Station die Musik.'),
-    audio.error ? h('p', { class: 'warnbox' }, audio.error) : null, !audioPossible() ? h('p', { class: 'warnbox' }, 'Dieser Browser gibt Audio hier nicht frei. Auf dem DJ-PC das Kiosk-Startskript verwenden (siehe README).') : null,
-    form(select('Eingang an dieser Station', audio.deviceId, [['', 'Standardgerät'], ...(desktopPossible() ? [[DESKTOP, 'Desktop-Audio (was dieser PC abspielt)']] : []), ...found.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => [d.deviceId, d.label || `Eingang ${i + 1}`])], async (deviceId) => { await startAudio({ deviceId, force: true }); found = await devices(); refresh(); }), level),
+  return h('div', {}, h('p', {}, source ? `Der Takt kommt gerade vom ${{ slave: 'DJ-PC', local: 'FOH-PC', station: 'Gerät im Netz' }[source.kind]}: ${source.name}` : 'Zurzeit analysiert kein PC die Musik.'),
+    source?.fallback ? h('p', { class: 'warnbox' }, 'Die bevorzugte Quelle liefert nichts. Bis sie wieder da ist, springt die andere ein.') : null,
+    form(select('Taktgeber', a.source, [['slave', 'DJ-PC (Slave)'], ['local', 'FOH-PC (Master)']], (v) => set('audio', { source: v }))), h('p', { class: 'note' }, 'Fällt die gewählte Quelle aus, springt die andere ein. Dafür muss die Analyse auf beiden PCs laufen.'),
+    h('h3', {}, S.kind === 'slave' ? 'Eingang an diesem DJ-PC' : 'Eingang an diesem PC'),
+    audio.error ? h('p', { class: 'warnbox' }, audio.error) : null, !audioPossible() ? h('p', { class: 'warnbox' }, 'Dieser Browser gibt Audio hier nicht frei. Auf dem DJ-PC das LightDesk-Programm als Slave verwenden.') : null,
+    form(select('Gerät', audio.deviceId, [['', 'Standardgerät'], ...(desktopPossible() ? [[DESKTOP, 'Desktop-Audio (was dieser PC abspielt)']] : []), ...found.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => [d.deviceId, d.label || `Eingang ${i + 1}`])], async (deviceId) => { await startAudio({ deviceId }); found = await devices(); refresh(); }), level),
     audio.deviceId === DESKTOP && !window.lightdesk ? h('p', { class: 'note' }, 'Im Browser im Auswahlfenster den ganzen Bildschirm wählen und „Audio teilen“ einschalten. Unter Linux geben Browser keinen Desktop-Ton frei, dort das LightDesk-Programm verwenden.') : null,
-    h('div', { class: 'buttons' }, audio.running ? btn('Analyse hier beenden', stopAudio) : btn('Musik an dieser Station analysieren', async () => { await startAudio({ force: true }); found = await devices(); refresh(); }, 'accent', { disabled: !audioPossible() })), box,
+    h('div', { class: 'buttons' }, audio.running ? btn('Analyse hier beenden', stopAudio) : btn('Musik an diesem PC analysieren', async () => { await startAudio(); found = await devices(); refresh(); }, 'accent', { disabled: !audioPossible() })), box,
     h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v })), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Bewegungstempo in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v })),
       select('Lichtbild in Ruhe', c.style, [['spots', 'Grundlicht und einzelne weiße Beams'], ['breathe', 'alle Lampen atmen langsam']], (style) => set('calm', { style })),
       c.style === 'spots' ? [color('Farbe des Grundlichts', c.color, (v) => set('calm', { color: v })), range('Helligkeit des Grundlichts', c.washLevel, (v) => set('calm', { washLevel: v })), num('Weiße Beams', c.beams, (v) => set('calm', { beams: v }), { min: 0, max: 12 }),
@@ -51,7 +55,7 @@ function midi() {
 
 function mobile() {
   const m = S.settings.mobile; let key = '';
-  return h('div', {}, h('p', {}, 'Adresse für Handy und Tablet, je nach Netz:'), h('table', {}, S.networks.map((n) => h('tr', {}, h('td', {}, h('strong', {}, `${location.protocol}//${n.address}:${location.port}/mobile`)), h('td', { class: 'quiet' }, n.name)))),
+  return h('div', {}, h('p', {}, 'Adresse für Handy und Tablet, je nach Netz:'), h('table', {}, S.networks.map((n) => h('tr', {}, h('td', {}, h('strong', {}, `${S.kind === 'slave' ? 'http:' : location.protocol}//${n.address}:${S.port ?? location.port}/mobile`)), h('td', { class: 'quiet' }, n.name)))),
     m.deskIps.length || S.hasAccessKey ? null : h('p', { class: 'warnbox' }, 'Noch ungeschützt: Jedes Gerät im selben Netz kann die normale DJ-Oberfläche öffnen. Bitte unten feste Stationen eintragen oder einen Zugangscode setzen, bevor Gäste ins WLAN kommen.'),
     form(check('Mobilgeräte freigeben', m.enabled, (enabled) => set('mobile', { enabled })), check('Bereich: Programme, Farben, Specials', m.dj, (dj) => set('mobile', { dj })), check('Bereich: Szenen und Bühne', m.cues, (cues) => set('mobile', { cues })), check('Bearbeiten mit PIN erlauben', m.allowEdit, (allowEdit) => set('mobile', { allowEdit }))),
     h('h3', {}, 'Feste Stationen'), h('p', { class: 'note' }, 'IP-Adressen, die die volle Oberfläche bekommen, etwa der DJ-PC. Ist mindestens eine eingetragen, gilt jedes andere Gerät als Mobilgerät. Der Lichtrechner selbst hat immer Zugriff.'),
@@ -70,6 +74,9 @@ function artnet({ refresh }) {
     mode === 'own' ? text('IP des Nodes (mehrere mit Komma)', a.targets.filter((t) => t !== 'auto').join(', '), (v) => { ownTarget = false; set('artnet', { targets: v.split(/[\s,;]+/).filter(Boolean) }); }, { maxLength: 300, placeholder: 'z. B. 192.168.200.20' }) : null,
     num('UDP-Port', a.port, (port) => set('artnet', { port }), { min: 1, max: 65535 }));
 }
+
+/** Applies to this PC only; everything else on these pages belongs to the master. */
+const role = () => h('div', {}, S.kind === 'slave' ? h('p', {}, `Verbunden mit dem Master ${S.link.host}:${S.link.port}.`) : S.state.hadSlave ? h('p', {}, S.state.slaves ? 'Der DJ-PC ist verbunden.' : 'Der DJ-PC ist getrennt.') : null, nodeForm());
 
 let kind = null; let first = null; let ownTarget = false;
 function system({ refresh }) {
@@ -91,5 +98,6 @@ export const PAGES = [
   { id: 'music', title: 'Musik & Ruhephasen', render: music },
   { id: 'midi', title: 'MIDI', render: midi },
   { id: 'mobile', title: 'Mobilgeräte', render: mobile },
+  { id: 'role', title: 'Rolle', lead: 'Gilt nur für diesen PC. Alle anderen Seiten zeigen die Einstellungen des Masters.', render: role },
   { id: 'system', title: 'System', render: system },
 ];

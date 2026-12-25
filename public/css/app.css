@@ -126,7 +126,11 @@ h2 { font-size: 0.95em; font-weight: 600; color: var(--dim); }
 /* messages and dialogs */
 #notices { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; }
 .notice { background: #2b313a; padding: 12px 18px; border-radius: var(--r); max-width: 80vw; } .notice.error { background: #7c1f1f; } .notice.warn { background: var(--lit); color: var(--on-lit); }
-#offline { position: fixed; inset: 0 0 auto; z-index: 30; background: var(--red); color: #1c0000; padding: 14px; text-align: center; display: grid; }
+#offline { position: fixed; inset: 60px 0 auto; z-index: 30; background: var(--red); color: #1c0000; padding: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; } .phone #offline { inset: 0 0 auto; } .offline .modal { z-index: 35; } #offline[hidden] { display: none; } #offline .btn { background: #1c0000; color: #fff; }
+.offline #main:not(:has(.link-view)) { opacity: 0.35; pointer-events: none; }
+.phase.warn { color: var(--lit); }
+.sheet .role { margin: 12px 0; } .role { max-width: 720px; display: grid; gap: 16px; } .role-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .role-pick button { text-align: left; padding: 18px; border-radius: 10px; background: var(--tile, #1d2027); border: 2px solid transparent; display: grid; gap: 6px; align-content: start; } .role-pick button.sel { border-color: var(--lit); } .role-pick strong { font-size: 1.2em; } .role-pick span { color: var(--dim); font-size: 0.9em; }
+@media (max-width: 600px) { .role-pick { grid-template-columns: 1fr; } }
 .modal { position: fixed; inset: 0; background: rgb(0 0 0 / 0.8); display: grid; place-items: center; z-index: 10; }
 .sheet { background: var(--panel); border-radius: 12px; padding: 20px; max-height: 96vh; overflow: auto; } .sheet h2 { color: var(--text); font-size: 1.3em; }
 .lock { display: grid; gap: 12px; justify-items: center; width: min(400px, 94vw); } .lock-info { color: var(--dim); text-align: center; } .lock-info.bad { color: #ff8d8d; }

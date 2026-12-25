@@ -17,7 +17,7 @@ Auf der [Release-Seite](../../releases) die passende Datei laden, in einen eigen
 | Windows 10/11 | `LightDesk-Portable.exe` | Doppelklick |
 | Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, dann `./LightDesk-x86_64.AppImage` |
 
-LightDesk öffnet sich in einem normalen Fenster. Gleichzeitig läuft der Server für DJ-PC, Tablet und Handy auf Port 8090. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
+LightDesk öffnet sich in einem normalen Fenster. Beim ersten Start fragt es nach der Rolle: **Master** für den Lichtrechner (auch wenn es nur einen PC gibt), **Slave** für den DJ-PC. Vorher geht kein Signal an die Lampen. Der Master nimmt DJ-PC, Tablet und Handy auf Port 8090 an. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
 
 - **PIN zum Bearbeiten:** anfangs **1234**, bitte gleich unter *Bearbeiten → System* ändern.
 - **Vollbild:** Knopf oben rechts oder `F11`. Solange die Oberfläche gesperrt ist, führt nur PIN oder Muster wieder hinaus: Knopf, `F11`, `Esc` und `Alt+F4` sind dann blockiert. `Strg+Alt+Entf`, die Windows-Taste und den Task-Manager kann LightDesk nicht sperren.
@@ -25,7 +25,7 @@ LightDesk öffnet sich in einem normalen Fenster. Gleichzeitig läuft der Server
 - **Windows warnt beim ersten Start** („Der Computer wurde durch Windows geschützt“), weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
 - **Firewall:** Beim ersten Start den Zugriff für private Netzwerke erlauben, sonst erreichen DJ-PC und Handy den Server nicht.
 
-**Aus dem Quellcode oder ohne Bildschirm** (z. B. Mini-PC als reiner Server): Repository klonen, [Node.js](https://nodejs.org) ab Version 22 installieren und `start.bat` oder `./start.sh` ausführen. Die Oberfläche liegt dann unter `http://localhost:8090`.
+**Aus dem Quellcode oder ohne Bildschirm** (z. B. Mini-PC als reiner Server): Repository klonen, [Node.js](https://nodejs.org) ab Version 22 installieren und `start.bat` oder `./start.sh` ausführen. Die Oberfläche liegt dann unter `http://localhost:8090`. Ohne Bildschirm lässt sich die Rolle aus der Ferne mit PIN wählen.
 
 ## Vor dem ersten Einsatz
 
@@ -41,9 +41,9 @@ Die mitgelieferte Show passt zu einem Beispiel-Rigg. Eure Geräte haben fast sic
 ## Aufbau im Club
 
 ```
-DJ-PC (Browser) ──LAN──┐
-Handy, Tablet ──WLAN───┼── Lichtrechner (LightDesk) ── Art-Net, UDP 6454 ── Node oder USB-Dongle ── DMX
-FOH-Touchscreen ───────┘
+DJ-PC (LightDesk, Slave) ──LAN──┐
+                                ├── FOH-PC (LightDesk, Master) ── Art-Net, UDP 6454 ── Node oder USB-Dongle ── DMX
+Handy, Tablet (Browser) ──WLAN──┘
 ```
 
 ### Netzwerk und IP-Adressen
@@ -55,7 +55,7 @@ Beispiel für ein Club-Netz:
 | Gerät | Adresse |
 | --- | --- |
 | FOH-PC (Master, LightDesk) | `192.168.200.10` |
-| DJ-Pult (Browser) | `192.168.200.11` |
+| DJ-PC (Slave, LightDesk) | `192.168.200.11` |
 | Art-Net-Node, falls genutzt | `192.168.200.20` |
 | Broadcast, falls kein festes Ziel | `192.168.200.255` |
 
@@ -66,23 +66,34 @@ Unter *Bearbeiten → System* einstellen:
 
 Universen zählen ab 0, manche Nodes ab 1. USB-DMX-Interfaces ohne Art-Net werden nicht direkt unterstützt.
 
-### DJ-PC im Kiosk-Modus
+### Master und Slave
 
-Auf dem DJ-PC genügt ein Browser. Das passende Startskript liegt im Repository:
+Auf beiden PCs läuft dasselbe Programm. Die Rolle steht unter *Bearbeiten → Rolle*. Beide PCs brauchen dieselbe Version.
 
-```
-scripts\windows\kiosk.bat http://192.168.200.10:8090
-scripts/linux/kiosk.sh http://192.168.200.10:8090
-```
+| | Master (FOH-PC) | Slave (DJ-PC) |
+| --- | --- | --- |
+| Licht (Art-Net) | gibt aus, als einziger im Netz | gibt nie etwas aus |
+| Show, Zeitplan, Speichern, MIDI | hier | zeigt und bedient den Stand des Masters |
+| Bearbeiten | mit PIN oder Muster | genauso, mit derselben PIN |
+| Musik | eigener Eingang möglich | eigener Eingang, Analyse läuft am DJ-PC |
+| Handy und Tablet | verbinden sich hier | nicht erreichbar |
 
-Das Skript öffnet Chrome, Chromium oder Edge im Vollbild und erlaubt den Audio-Eingang. Ohne das Skript geben Browser Audio nur über `localhost` oder HTTPS frei. Kiosk beenden: `Alt+F4`. Die Vollbild-Sperre mit PIN gibt es nur im fertigen Programm, ein Browser lässt sich immer mit der Tastatur verlassen.
+**Einrichten:** Am DJ-PC *Slave* wählen und die feste IP des Masters eintragen. Ist am Master eine Liste fester Stationen oder ein Zugangscode gesetzt, muss die IP des DJ-PCs dort stehen oder der Code einmal eingegeben werden.
+
+**Bearbeiten an beiden PCs:** Jede Änderung geht an den Master, wird dort gespeichert und erscheint sofort überall. Haben beide gleichzeitig dasselbe geändert, wird die spätere Änderung mit einem Hinweis abgelehnt, statt die erste zu überschreiben. Nur Rolle, Audio-Eingang und Vollbild gelten für den einzelnen PC.
+
+**Verbindung weg:** Das Licht läuft am Master weiter. Der DJ-PC meldet die Trennung und sperrt Bedienung und Bearbeiten, es wird nichts zum Nachreichen gemerkt. Danach holt er sich selbst den aktuellen Stand.
+
+**Master defekt:** Der DJ-PC legt laufend eine Kopie der Show als `Kopie_vom_Master` ab. Zum Einspringen am DJ-PC die Rolle auf *Master* stellen, unter *Showfiles* die Kopie laden und unter *System* das Art-Net-Ziel eintragen. Den alten Master erst wieder starten, wenn einer der beiden Slave ist, sonst senden beide.
 
 ### Musik anschließen
 
 Unter *Bearbeiten → Musik & Ruhephasen* den Eingang wählen und die Analyse starten. Der Pegel daneben zeigt sofort, ob Ton ankommt. Die Station merkt sich die Wahl und startet die Analyse künftig selbst.
 
-- **Line-In oder USB-Audio** am DJ-PC, z. B. vom Mischpult.
+- **Line-In oder USB-Audio,** z. B. vom Mischpult.
 - **Desktop-Audio:** alles, was dieser PC gerade abspielt. Klappt mit dem fertigen Programm unter Windows und Linux (PulseAudio oder PipeWire) ohne Kabel. Chrome und Edge unter Windows fragen dafür nach jedem Neuladen nach der Bildschirmfreigabe, dort „Systemaudio“ einschalten. Browser unter Linux liefern kein Desktop-Audio.
+
+Als *Taktgeber* gilt der DJ-PC oder der FOH-PC. Läuft die Analyse auf beiden, springt nach etwa zwei Sekunden der andere ein, wenn der gewählte ausfällt.
 
 So verhält sich die Show:
 
@@ -92,7 +103,7 @@ So verhält sich die Show:
 - **Drop:** Mit dem Beat geht sofort die ganze Fläche an und fällt nach einigen Beats ins Muster zurück.
 - **Phrasen:** Farben und Muster wechseln alle 16 oder 32 Beats oder beim Drop, nicht auf jedem Schlag.
 - **BPM-Kurve** oben: Tempo und Energie der letzten 20 Minuten, Ruhephasen blau.
-- **Signalausfall:** Bei gezogenem Kabel läuft die Show mit der letzten BPM weiter.
+- **Signalausfall:** Liefert keine Quelle mehr Ton, läuft die Show mit der letzten BPM weiter.
 
 Ohne Browser geht es mit dem Audio-Helper (benötigt [ffmpeg](https://ffmpeg.org)):
 
@@ -107,7 +118,7 @@ parec -d @DEFAULT_MONITOR@ --format=s16le --channels=1 --rate=44100 | node tools
 
 `http://192.168.200.10:8090/mobile` öffnen. Die Freigabe ist anfangs aus und wird unter *Bearbeiten → Mobilgeräte* eingeschaltet, getrennt für Club- und Szenenbedienung. Internet ist nicht nötig.
 
-> **Wenn Gäste im selben WLAN sind:** Trage den DJ-PC als *feste Station* ein oder setze einen *Zugangscode*. Ohne eines von beiden kann jedes Gerät im Netz die normale DJ-Oberfläche öffnen. Besser ist ein eigenes Netz für die Technik, denn Art-Net selbst kennt keinen Schutz und die Verbindung ist unverschlüsselt.
+> **Wenn Gäste im selben WLAN sind:** Trage die IP des DJ-PCs als *feste Station* ein oder setze einen *Zugangscode*. Ohne eines von beiden kann jedes Gerät im Netz die normale DJ-Oberfläche öffnen. Besser ist ein eigenes Netz für die Technik, denn Art-Net selbst kennt keinen Schutz und die Verbindung ist unverschlüsselt.
 
 ### Autostart
 
@@ -166,7 +177,7 @@ Alles liegt im Ordner `data/` neben dem Programm, nichts in der Registry, in `%A
 | `data/shows/*.ldshow.json` | Showfiles: Geräte, Patch, Raum, Grenzen, Programme, Genres, Farben, Specials, Szenen, Stand- und Grundlicht |
 | `data/show.json` | Arbeitskopie. Jede Änderung landet sofort hier, im Showfile erst mit *Speichern* |
 | `data/backups/` | die letzten fünf Stände je Show |
-| `data/system.json` | Art-Net, PIN (als Hash), Zeitplan, Mobilfreigabe, Musik |
+| `data/system.json` | Rolle, Art-Net, PIN (als Hash), Zeitplan, Mobilfreigabe, Musik |
 | `data/app/`, `data/lightdesk.log` | Fensterdaten und Protokoll des Programms, können gelöscht werden |
 | `data/lineup.txt`, `data/midi-map.json`, `data/state.json` | Lineup, MIDI-Belegung, letzter Bedienzustand |
 
@@ -185,13 +196,14 @@ PIN vergessen: LightDesk beenden, in `data/system.json` den ganzen Block `"auth"
 | Umgebungsvariable | Standard | Zweck |
 | --- | --- | --- |
 | `LIGHTDESK_PORT` | `8090` | Port der Weboberfläche |
-| `LIGHTDESK_HOST` | `0.0.0.0` | `127.0.0.1` sperrt den Zugriff aus dem Netz |
+| `LIGHTDESK_HOST` | `0.0.0.0` | `127.0.0.1` sperrt den Zugriff aus dem Netz. Ein Slave ist immer nur am eigenen PC erreichbar. |
 | `LIGHTDESK_DATA` | `data/` neben dem Programm | anderer Datenordner |
 | `LIGHTDESK_KIOSK=1` | aus | startet gleich im Vollbild, z. B. für den Autostart |
+| `LIGHTDESK_ROLE`, `LIGHTDESK_MASTER` | aus `data/system.json` | Rolle fest vorgeben: `master` oder `slave`, dazu z. B. `192.168.200.10:8090` |
 | `LIGHTDESK_ARTNET=off`, `LIGHTDESK_MIDI=off` | an | zum Ausprobieren ohne Anlage |
 | `LIGHTDESK_TIMER_SLACK_MS` | Windows `16`, Linux `1.5` | Windows-Timer sind ungenau, deshalb wartet LightDesk dort aktiv und belegt dafür knapp die Hälfte eines CPU-Kerns. Kleinere Werte sparen Leistung, der Takt schwankt dann. |
 
-HTTPS: Zertifikat als `data/tls/cert.pem` und `data/tls/key.pem` ablegen. `/api/health` liefert den Zustand für eine Überwachung.
+HTTPS: Zertifikat als `data/tls/cert.pem` und `data/tls/key.pem` ablegen. Ein Slave kann sich mit einem HTTPS-Master noch nicht verbinden. `/api/health` liefert den Zustand für eine Überwachung.
 
 ## Entwicklung
 

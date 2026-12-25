@@ -1,5 +1,4 @@
-import { notice } from './dom.js';
-import { S, emit, on, send } from './store.js';
+import { emit, on, send } from './store.js';
 
 /** Audio analysis on this station: line-in → AudioWorklet → beats and levels to the master. */
 const KEY = 'lightdesk.audio';
@@ -36,12 +35,12 @@ function cleanup() {
   ctx = null; stream = null; audio.running = false; audio.level = null;
 }
 
-export async function startAudio({ deviceId = audio.deviceId, force = false } = {}) {
+export async function startAudio({ deviceId = audio.deviceId } = {}) {
   cleanup();
   audio.wanted = true; audio.deviceId = deviceId; audio.error = '';
   remember();
   try {
-    if (!audioPossible()) throw new Error('Der Browser erlaubt Audio nur auf dem Master selbst (localhost), über HTTPS oder mit dem Kiosk-Startskript.');
+    if (!audioPossible()) throw new Error('Der Browser erlaubt Audio nur auf dem Master selbst (localhost), im LightDesk-Programm oder über HTTPS.');
     const desktop = deviceId === DESKTOP;
     stream = desktop ? await desktopStream() : await navigator.mediaDevices.getUserMedia({ audio: { ...(deviceId && { deviceId: { exact: deviceId } }), ...RAW } });
     ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -59,7 +58,7 @@ export async function startAudio({ deviceId = audio.deviceId, force = false } = 
     track.onended = () => { audio.error = 'Audiogerät getrennt'; cleanup(); send({ t: 'audioStop' }); again(); emit('audio'); };
     audio.name = desktop ? 'Desktop-Audio' : track.label || 'Audio-Eingang';
     audio.running = true;
-    send({ t: 'audioStart', name: audio.name, force });
+    send({ t: 'audioStart', name: audio.name });
   } catch (e) {
     cleanup();
     audio.error = { NotAllowedError: deviceId === DESKTOP ? 'Desktop-Audio wurde nicht freigegeben oder ist hier nicht verfügbar.' : 'Mikrofon-/Line-In-Zugriff wurde nicht erlaubt.', NotFoundError: 'Kein Audio-Eingang gefunden.', OverconstrainedError: 'Das gewählte Audiogerät ist nicht angeschlossen.' }[e.name] ?? e.message;
@@ -75,18 +74,11 @@ function again() { clearTimeout(retry); if (audio.wanted && canRestart()) retry 
 
 export function stopAudio() { audio.wanted = false; remember(); cleanup(); send({ t: 'audioStop' }); emit('audio'); }
 
-on('access', (m) => {
-  if (m.status !== 'ok' || m.mobile) return;
+/** A desk is connected. A slave starts even without its master, to be in step the moment it is back. */
+on('station', () => {
   if (audio.running) send({ t: 'audioStart', name: audio.name });
   else if (audio.wanted && canRestart()) startAudio();
   else if (audio.wanted) { audio.error = 'Desktop-Audio muss im Browser nach jedem Neuladen von Hand gestartet werden.'; emit('audio'); }
-});
-on('audioDenied', (m) => {
-  if (!audio.running) return;
-  cleanup();
-  audio.error = `Die Musikanalyse läuft schon über: ${m.by}`;
-  if (S.edit) notice(audio.error);
-  emit('audio');
 });
 // Autoplay rules may hold the context back until the first touch.
 window.addEventListener('pointerdown', () => { if (ctx?.state === 'suspended') ctx.resume(); });

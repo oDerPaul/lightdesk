@@ -17,8 +17,7 @@ export function createServer({ app, root, tlsDir }) {
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     if (url === '/api/health') {
       res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ ok: true, frames: app.loop.stats.frames, lateFrames: app.loop.stats.late, artnetPackets: app.output.frames,
-        artnetError: app.output.problem, stations: app.clients.size }));
+      res.end(JSON.stringify(app.health()));
       return;
     }
     if (url === '/' || url === '/mobile' || url === '/mobile/') url = '/index.html';
@@ -48,7 +47,10 @@ export function createServer({ app, root, tlsDir }) {
       try { return new URL(origin).host === req.headers.host; } catch { return false; }
     },
   });
-  wss.on('connection', (ws, req) => app.connect(ws, req.socket.remoteAddress, new URL(req.url, 'http://x').searchParams.get('role') === 'mobile' ? 'mobile' : 'desk'));
+  wss.on('connection', (ws, req) => {
+    const role = new URL(req.url, 'http://x').searchParams.get('role');
+    app.connect(ws, req.socket.remoteAddress, ['mobile', 'slave', 'signal'].includes(role) ? role : 'desk');
+  });
   wss.on('error', () => {}); // reported through the http server
   return { server, secure };
 }

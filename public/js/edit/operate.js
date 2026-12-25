@@ -1,5 +1,5 @@
 import { h, notice } from '../dom.js';
-import { S, edit, localTime } from '../store.js';
+import { S, edit, localTime, editWhole } from '../store.js';
 import { btn, check, chip, confirmBtn, download, form, num, range, select, text, upload } from './form.js';
 import { listPage } from './list.js';
 import { lookEditor } from './look.js';
@@ -45,12 +45,14 @@ const scenes = (ctx) => listPage({ section: 'scenes', max: 100, addLabel: 'Szene
   lookEditor({ key: `scene-${x.id}`, items: x.items, defaults: { color: '#ffd0a0' }, save: (items) => set({ items }), emptyText: 'Lampen oder Gruppe auswählen, dann Farbe und Helligkeit einstellen. Bühnenlampen, die nicht enthalten sind, bleiben in dieser Szene dunkel.' })) }, ctx);
 
 function lineup() {
-  const area = h('textarea', { value: S.lineup, maxLength: 4000, spellcheck: false, placeholder: '23:00 – 01:00 DJ A\n01:00 – 03:00 DJ B', onchange: (e) => edit('lineup', { text: e.target.value }) });
-  return h('div', {}, h('label', { class: 'field' }, h('span', {}, 'Ein Eintrag pro Zeile (oder mit | getrennt)'), area), h('div', { class: 'buttons' }, btn('Speichern', async () => { if (await edit('lineup', { text: area.value })) notice('Gespeichert'); }, 'accent')));
+  let base = S.lineup; // what this text was written on top of
+  const save = async (text) => { const ok = await edit('lineup', { text, base }); if (ok) base = text; return ok; };
+  const area = h('textarea', { value: S.lineup, maxLength: 4000, spellcheck: false, placeholder: '23:00 – 01:00 DJ A\n01:00 – 03:00 DJ B', onchange: (e) => save(e.target.value) });
+  return h('div', {}, h('label', { class: 'field' }, h('span', {}, 'Ein Eintrag pro Zeile (oder mit | getrennt)'), area), h('div', { class: 'buttons' }, btn('Speichern', async () => { if (await save(area.value)) notice('Gespeichert'); }, 'accent')));
 }
 
 function schedule() {
-  const c = S.schedule; const set = (v) => edit('schedule', { value: { ...S.schedule, ...v } });
+  const c = S.schedule; const set = (v) => editWhole('schedule', (now) => ({ ...now, ...v }));
   const time = (label, k) => h('label', { class: 'field' }, h('span', {}, label), h('input', { type: 'time', value: c[k], onchange: (e) => e.target.value && set({ [k]: e.target.value.slice(0, 5) }) }));
   const mode = (label, k) => select(label, c[k], [['cleaning', 'Putzlicht'], ['standby', 'Standby (dunkel)']], (v) => set({ [k]: v }));
   const p = S.state.plan;

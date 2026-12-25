@@ -8,6 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { App } from '../server/app.js';
+import { AudioSources } from '../server/audio-sources.js';
 import { buildArtDmx } from '../server/artnet.js';
 import { Gatekeeper, assertSecret, defaultAuth } from '../server/auth.js';
 import { broadcastOf, networks, resolveOutput } from '../server/network.js';
@@ -125,12 +126,24 @@ test('fremde Webseiten und Pfade außerhalb von public werden abgewiesen', async
   for (const p of ['/../package.json', '/%2e%2e/data/auth.json', '/..%5cpackage.json', '/shared/../server/app.js', '/shared/..%2fserver/app.js', '/data/auth.json']) assert.equal(await get(p), 404, p);
 });
 
-test('nur eine Audioquelle, Übernahme nur entsperrt', async (t) => {
+test('Taktgeber: bevorzugte Quelle, Ersatz nach 2 s, Rückkehr ohne Flattern', () => {
+  const s = new AudioSources(); const dj = {}; const foh = {};
+  s.claim(foh, 'FOH', 'local', 0); assert.equal(s.select('slave', 0), true); assert.equal(s.active.name, 'FOH');
+  s.claim(dj, 'DJ', 'slave', 100); s.select('slave', 200); assert.equal(s.active.name, 'FOH', 'erst nach 2 s stabil');
+  let now = 200; const play = (ms, ...who) => { for (const end = now + ms; now < end;) { now += 80; who.forEach((c) => s.heard(c, now)); s.select('slave', now); } };
+  play(2200, dj, foh); assert.equal(s.active.name, 'DJ'); assert.equal(s.heard(foh, now), false, 'nur eine Quelle zählt');
+  play(1500, foh); assert.equal(s.active.name, 'DJ'); play(800, foh); assert.equal(s.active.name, 'FOH');
+  play(1000, dj, foh); assert.equal(s.active.name, 'FOH'); play(1500, dj, foh); assert.equal(s.active.name, 'DJ');
+  s.drop(dj); s.select('slave', now); assert.equal(s.active.name, 'FOH');
+  s.claim(dj, 'DJ', 'slave', now); play(2500, dj, foh); s.select('local', now); assert.equal(s.active.name, 'FOH');
+  s.drop(dj); s.drop(foh); assert.equal(s.select('slave', now), true); assert.equal(s.active, null);
+});
+
+test('zweite Audioquelle am selben PC verdrängt die erste nicht', async (t) => {
   const { app, port } = await start(t); const a = await station(port); const b = await station(port);
   a.send({ t: 'audioStart', name: 'A' }); await a.next((m) => m.t === 'state' && m.audio?.name === 'A');
-  const denied = b.next((m) => m.t === 'audioDenied'); b.send({ t: 'audioStart', name: 'B', force: true }); await denied;
-  assert.equal(app.audio.name, 'A');
-  await b.login(); b.send({ t: 'audioStart', name: 'B', force: true }); await b.next((m) => m.t === 'state' && m.audio?.name === 'B');
+  b.send({ t: 'audioStart', name: 'B' }); await b.next((m) => m.t === 'state'); assert.equal(app.sources.active.name, 'A');
+  const next = b.next((m) => m.t === 'state' && m.audio?.name === 'B'); a.send({ t: 'audioStop' }); await next;
 });
 
 test('Neustart stellt Show und Zustand wieder her', async (t) => {

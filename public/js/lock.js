@@ -65,6 +65,8 @@ function ask({ title, text, message, reply }) {
 
 export const unlock = () => ask({ title: 'Bearbeiten entsperren', message: { t: 'login' }, reply: 'login' });
 export const confirmFullscreen = () => ask({ title: 'Vollbild beenden', text: 'Bitte PIN oder Muster eingeben.', message: { t: 'verify' }, reply: 'verify' });
+/** Checked by this PC itself: works while the master is away. */
+export const confirmLocal = () => ask({ title: 'Verbindung ändern', text: 'Bitte PIN oder Muster eingeben.', message: { t: 'localLogin' }, reply: 'localLogin' });
 export const confirmExtend = (minutes) => ask({ title: `Um ${minutes} Minuten verlängern`, text: 'Zur Bestätigung bitte PIN oder Muster eingeben.', message: { t: 'extend' }, reply: 'extend' });
 
 /** Full-screen gate for devices that need the access key or are not released. */
@@ -76,7 +78,9 @@ export function accessGate() {
     info.textContent = m.wait ? `Zu viele Versuche. Bitte ${Math.ceil(m.wait / 1000)} Sekunden warten.` : 'Falscher Code.';
     info.classList.add('bad');
   });
-  const el = h('div', { class: 'gate' }, status === 'disabled'
+  const el = h('div', { class: 'gate' }, status === 'unlisted'
+    ? h('div', { class: 'lock' }, h('h1', {}, 'LightDesk'), h('p', {}, `Der Master kennt diesen PC (${S.access.address}) noch nicht.`), h('p', { class: 'lock-info' }, 'Am FOH-PC eintragen: Bearbeiten → Mobilgeräte → Feste Stationen'))
+    : status === 'disabled'
     ? h('div', { class: 'lock' }, h('h1', {}, 'LightDesk'), h('p', {}, 'Die Steuerung von Mobilgeräten ist nicht freigegeben.'), h('p', { class: 'lock-info' }, 'Freigeben am Lichtrechner: Bearbeiten → Mobilgeräte'))
     : h('div', { class: 'lock' }, h('h1', {}, 'LightDesk'), info, pinPad((secret) => send({ t: 'access', secret }))));
   return { el, dispose: off };

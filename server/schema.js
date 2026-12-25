@@ -1,5 +1,6 @@
 import net from 'node:net';
 import { CATEGORIES, PER_CATEGORY, POOL, POOL_DEFAULT } from '../shared/colors.js';
+import { parseNode } from './node.js';
 import { DEFAULT_GENRES } from '../shared/genres.js';
 import { defaultAuth, parseAuth } from './auth.js';
 
@@ -276,7 +277,7 @@ export function parseSettings(v = {}) {
       style: oneOf(c.style, ['spots', 'breathe'], 'spots'), color: hex(c.color, '#ff1020'), washLevel: num(c.washLevel, 0.18, 0, 1), beams: int(c.beams, 2, 0, 12),
       breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(c.breakBeams, 1, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
     audio: { latencyMs: int(au.latencyMs, 20, -200, 500), signalLossSeconds: int(au.signalLossSeconds, 45, 10, 600),
-      dynamics: num(au.dynamics, 0.25, 0, 1) },
+      dynamics: num(au.dynamics, 0.25, 0, 1), source: oneOf(au.source, ['slave', 'local'], 'slave') },
     autoMix: { beats: int(v.autoMix?.beats, 128, 16, 1024), peakSeconds: int(v.autoMix?.peakSeconds, 20, 5, 120) },
     fades: { default: num(v.fades?.default, 4, 0.5, 15), overlay: num(v.fades?.overlay, 0.8, 0, 15) },
     mobile: { enabled: bool(v.mobile?.enabled), dj: bool(v.mobile?.dj, true), cues: bool(v.mobile?.cues, true), allowEdit: bool(v.mobile?.allowEdit),
@@ -303,10 +304,11 @@ export function parseSchedule(v = {}) {
   };
 }
 
-/** data/system.json: everything that belongs to the venue and its hardware, not to a show. */
+/** data/system.json: everything that belongs to the venue and its hardware, not to a show. `null` = first start. */
 export function parseSystem(v = {}) {
-  obj(v, 'system.json');
-  return { activeShow: text(v.activeShow, ''), settings: parseSettings(v.settings), schedule: parseSchedule(v.schedule),
+  const node = parseNode(v === null ? {} : { ...obj(v, 'system.json'), role: v.role === undefined ? 'master' : v.role }); // files from before the roles belong to a master
+  v ??= {};
+  return { node, activeShow: text(v.activeShow, ''), settings: parseSettings(v.settings), schedule: parseSchedule(v.schedule),
     auth: v.auth ? parseAuth(v.auth) : defaultAuth(), accessKey: v.accessKey ? parseAuth(v.accessKey) : null };
 }
 

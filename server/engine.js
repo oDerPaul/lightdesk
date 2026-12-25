@@ -68,7 +68,7 @@ export class Engine {
     this.clock.speed = runtime.speed;
     this.autoMix = runtime.autoMix; this.autoSync = runtime.autoSync; this.master = runtime.master;
     this.pool = runtime.pool;
-    this.genreId = runtime.genre; this.genreAuto = runtime.genreAuto; this.guesser = new GenreGuesser();
+    this.genreId = runtime.genre; this.genreAuto = runtime.genreAuto; this.guesser = new GenreGuesser(); this.remoteGenre = false;
     this.peak = null; this.peakMix = 0; // {since, endsAt}
     this.accent = null; this.accentPos = -Infinity;
     this.speedNow = 1; this.sizeNow = 1;
@@ -446,6 +446,8 @@ export class Engine {
   }
   audioKick() { this.calmDetector.onKick(this.now()); this.guesser.onKick(this.now()); }
   audioLevel(level) { this.calmDetector.onLevel(this.now(), level); if (!this.calmActive) this.guesser.onBass(level.bass); }
+  /** The slave analyses its own music and names the style itself. */
+  audioGenre(id) { if (this.genreAuto && !this.closed && id !== this.genreId) this.setGenre(id, true); }
   audioGone() { this.calmDetector.drop(); this.onChange(); }
 
   // ---- calibration (edit mode only) ---------------------------------------
@@ -561,7 +563,7 @@ export class Engine {
   }
 
   #guess(now, calm, signal) {
-    if (!this.genreAuto || this.closed) return;
+    if (!this.genreAuto || this.closed || this.remoteGenre) return;
     const id = this.guesser.update(now, { genres: this.show.genres, bpm: this.clock.bpm, current: this.genreId, playing: !calm && signal === 'ok' && this.tempoSource === 'audio' });
     if (id) this.setGenre(id, true);
   }

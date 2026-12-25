@@ -39,9 +39,6 @@ function run() {
         if (m.status === 'key' && opt.key && !m.wrong) send({ t: 'access', secret: opt.key });
         else console.error('Kein Zugriff: Zugangscode mit --key angeben oder diesen PC am Master als feste Station eintragen.');
       }
-      if (m.t !== 'audioDenied') return;
-      console.log(`Quelle belegt durch: ${m.by}. Neuer Versuch in 10 s.`);
-      setTimeout(() => send({ t: 'audioStart', name: 'Audio-Helper' }), 10_000);
     });
     ws.on('close', () => { ready = false; setTimeout(connect, 1000); });
     ws.on('error', (e) => console.error(`Verbindung: ${e.message}`));

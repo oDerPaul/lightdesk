@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Gatekeeper, accessToken, assertSecret, hashSecret, sameText } from './auth.js';
 import { ArtNetOutput } from './artnet.js';
+import { AudioSources } from './audio-sources.js';
+import { assertOtherPc, parseNode } from './node.js';
 import { Engine, startLoop } from './engine.js';
 import { History, STEP_MS } from './history.js';
 import { Monitor } from './monitor.js';
@@ -24,7 +26,7 @@ const finite = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Mat
 
 /** Glues engine, persistence, output and the connected stations together. */
 export class App {
-  constructor({ dataDir, presetDir, artnet = true, midi = true, wallClock = Date.now }) {
+  constructor({ dataDir, presetDir, artnet = true, midi = true, wallClock = Date.now, node, port = null, version = '', onRole = () => {} }) {
     this.wallClock = wallClock;
     this.presetDir = presetDir;
     this.store = new Store(dataDir);
@@ -33,10 +35,14 @@ export class App {
     this.nextClient = 1;
     this.undo = [];
     this.rev = 1;
-    this.audio = null; // {client, name}
+    this.sources = new AudioSources();
+    this.hadSlave = false;
+    Object.assign(this, { port, version, onRole });
 
     this.files = new ShowFiles(this.store);
-    const system = this.store.load('system', parseSystem, () => parseSystem());
+    const system = this.store.load('system', parseSystem, () => parseSystem(null));
+    this.node = node ?? system.node;
+    artnet &&= this.node.role !== null; // two fresh installations must not both send DMX
     this.settings = system.settings;
     this.activeShow = system.activeShow;
     // show.json is the working copy: every edit lands there at once, the show file only on "Speichern".
@@ -87,6 +93,7 @@ export class App {
     });
     this.timers = [
       setInterval(() => this.sendLive(), 80),
+      setInterval(() => this.selectAudio(), 250),
       setInterval(() => this.housekeeping(), 2000),
       setInterval(() => this.recordHistory(), STEP_MS),
       setInterval(() => this.updateSchedule(), 1000),
@@ -121,7 +128,7 @@ export class App {
   }
 
   saveSystem() {
-    this.store.save('system', { activeShow: this.activeShow, settings: this.settings, schedule: this.schedule.config, auth: this.gate.auth, accessKey: this.accessGate.auth });
+    this.store.save('system', { ...this.node, activeShow: this.activeShow, settings: this.settings, schedule: this.schedule.config, auth: this.gate.auth, accessKey: this.accessGate.auth });
   }
 
   /** Does the working copy differ from its show file? */
@@ -157,12 +164,27 @@ export class App {
   stateMessage() {
     const now = this.wallClock();
     const { phase, closed, end, nextStart, warning } = this.plan;
-    return { t: 'state', ...this.engine.state(), plan: { phase, closed, nextStart, warning, remaining: end && end - now, extend: this.schedule.config.extendMinutes }, audio: this.audio && { name: this.audio.name, client: this.audio.client.id },
+    return { t: 'state', ...this.engine.state(), plan: { phase, closed, nextStart, warning, remaining: end && end - now, extend: this.schedule.config.extendMinutes }, audio: this.audioState(), slaves: this.slaves(), hadSlave: this.hadSlave,
       artnet: { enabled: this.output.config.enabled, error: this.output.problem } };
   }
 
+  slaves() { return [...this.clients.values()].filter((c) => c.role === 'signal' && c.ready).length; }
+
+  audioState() {
+    const a = this.sources.active; const want = this.settings.audio.source;
+    // Falling back is only worth a warning if the preferred side has been there before.
+    return a && { name: a.name, kind: a.kind, fallback: want === 'slave' ? a.kind === 'local' && this.hadSlave : a.kind !== 'local' };
+  }
+
+  health() {
+    return { ok: true, role: this.node.role, frames: this.loop.stats.frames, lateFrames: this.loop.stats.late, artnetPackets: this.output.frames, artnetError: this.output.problem, stations: this.stations(), slaves: this.slaves() };
+  }
+
+  /** Without the second line of a slave, which only carries its music analysis. */
+  stations() { return [...this.clients.values()].filter((c) => c.role !== 'signal').length; }
+
   configMessage() {
-    return { t: 'config', rev: this.rev, show: this.show, settings: this.settings, schedule: this.schedule.config,
+    return { t: 'config', rev: this.rev, node: { role: this.node.role, ...this.node.master }, port: this.port, show: this.show, settings: this.settings, schedule: this.schedule.config,
       midi: { available: this.midi.available, ports: this.midi.ports, learning: this.midi.learning && { action: this.midi.learning.action, target: this.midi.learning.target }, ...this.midi.config },
       conflicts: patchConflicts(this.show),
       canUndo: this.undo.length > 0, presets: this.listPresets(), shows: this.files.list(), backups: this.files.backups(), activeShow: this.activeShow, dirty: this.dirty, secretType: this.gate.auth.type, hasAccessKey: Boolean(this.accessGate.auth), networks: this.networks };
@@ -170,7 +192,7 @@ export class App {
 
   systemMessage() {
     const now = this.wallClock();
-    return { t: 'sys', ...this.system, now, tz: -new Date(now).getTimezoneOffset(), music: this.engine.music(), clients: this.clients.size, late: this.loop.stats.late };
+    return { t: 'sys', ...this.system, now, tz: -new Date(now).getTimezoneOffset(), music: this.engine.music(), clients: this.stations(), late: this.loop.stats.late };
   }
 
   recordHistory() {
@@ -182,7 +204,7 @@ export class App {
     this.history.addEnergy(this.engine.calmDetector.energy);
     const data = JSON.stringify({ t: 'live', f: this.engine.live(), e: this.engine.calmDetector.energy, b: this.engine.calmDetector.bass });
     // Skip stations with a backlog, live pictures are worthless when late.
-    for (const c of this.clients.values()) if (c.ready && c.ws.readyState === 1 && c.ws.bufferedAmount < 64_000) c.ws.send(data);
+    for (const c of this.clients.values()) if (c.ready && c.role !== 'signal' && c.ws.readyState === 1 && c.ws.bufferedAmount < 64_000) c.ws.send(data);
   }
 
   // ---- connections ------------------------------------------------------------
@@ -195,6 +217,11 @@ export class App {
   accessOf(client) {
     const { enabled, dj, cues, allowEdit, deskIps } = this.settings.mobile;
     const trusted = LOOPBACK.includes(client.address) || deskIps.includes(client.address);
+    if (['slave', 'signal'].includes(client.role)) {
+      const listed = trusted || !deskIps.length;
+      const key = this.accessGate.auth && !trusted && !sameText(client.token, accessToken(this.accessGate.auth));
+      return { status: listed ? (key ? 'key' : 'ok') : 'unlisted', address: client.address, mobile: false, dj: true, cues: true, edit: client.role === 'slave' };
+    }
     const mobile = client.role === 'mobile' || (!trusted && deskIps.length > 0);
     let status = 'ok';
     if (mobile && !enabled) status = 'disabled';
@@ -211,6 +238,7 @@ export class App {
     if (!client.ready) { this.engine.releaseClient(client.id); this.dropAudio(client); }
     if (client.edit && !(client.ready && access.edit)) this.lock(client);
     this.send(client, { t: 'access', ...access, ...extra });
+    if (client.role === 'signal' && client.ready !== wasReady) { this.hadSlave ||= client.ready; this.stateChanged(); }
     if (!client.ready || wasReady) return;
     this.send(client, this.configMessage());
     this.send(client, { t: 'lineup', text: this.lineup });
@@ -221,9 +249,16 @@ export class App {
   }
 
   dropAudio(client) {
-    if (this.audio?.client !== client) return;
-    this.audio = null;
-    this.engine.audioGone();
+    if (this.sources.drop(client)) this.selectAudio();
+  }
+
+  /** Decides which analysis the show follows, several times per second. */
+  selectAudio() {
+    if (!this.sources.select(this.settings.audio.source, performance.now())) return;
+    const a = this.sources.active;
+    this.engine.remoteGenre = a?.kind === 'slave';
+    if (!a) this.engine.audioGone();
+    this.stateChanged();
   }
 
   async access(client, m) {
@@ -251,7 +286,7 @@ export class App {
       } catch (e) { refuse(e); }
     });
     ws.on('close', () => this.disconnect(client));
-    this.send(client, { t: 'hello', id: client.id });
+    this.send(client, { t: 'hello', id: client.id, role: this.node.role, local: LOOPBACK.includes(address), version: this.version });
     this.admit(client);
   }
 
@@ -261,6 +296,7 @@ export class App {
     this.engine.clearTests(client.id);
     this.stopLearning(client);
     this.dropAudio(client);
+    if (client.role === 'signal') this.stateChanged();
   }
 
   housekeeping() {
@@ -301,6 +337,8 @@ export class App {
     const e = this.engine;
     if (m?.t === 'access') return this.access(client, m);
     if (!client.ready) throw new Error('Kein Zugriff');
+    if (m?.t === 'role') return this.setRole(client, m);
+    if (client.role === 'signal' && !['audio', 'audioStart', 'audioStop'].includes(m?.t)) throw new Error('Unbekannte Nachricht');
     if (client.access?.mobile && !ALWAYS.includes(m?.t)) {
       const { dj, cues, edit } = client.access;
       const allowed = (dj && MOBILE_AREAS.dj.includes(m?.t)) || (cues && MOBILE_AREAS.cues.includes(m?.t)) || (edit && ['login', 'edit'].includes(m?.t));
@@ -346,7 +384,7 @@ export class App {
       case 'audioStop':
         this.dropAudio(client);
         return undefined;
-      case 'audio': return this.audio?.client === client ? this.audioData(m) : undefined;
+      case 'audio': return this.sources.heard(client, performance.now()) ? this.audioData(m, client) : undefined;
 
       case 'login': return this.login(client, m);
       case 'lock': return this.lock(client);
@@ -358,19 +396,32 @@ export class App {
     }
   }
 
+  /** Every station may analyse; `selectAudio` picks the one that counts. */
   claimAudio(client, m) {
-    // A second station must not hijack a working analysis unless someone unlocked it.
-    if (this.audio && this.audio.client !== client && !(client.edit && m.force === true)) {
-      this.send(client, { t: 'audioDenied', by: this.audio.name });
-      return;
-    }
-    if (this.audio && this.audio.client !== client) this.send(this.audio.client, { t: 'audioDenied', by: 'andere Station' });
-    this.audio = { client, name: String(m.name ?? 'Audio').slice(0, 60) };
+    const kind = client.role === 'signal' ? 'slave' : LOOPBACK.includes(client.address) ? 'local' : 'station';
+    this.sources.claim(client, String(m.name ?? 'Audio').slice(0, 60), kind, performance.now());
+    this.selectAudio();
     this.stateChanged();
   }
 
-  audioData(m) {
+  /** Master or slave. The very first choice needs no PIN on the PC itself. */
+  async setRole(client, m) {
+    try {
+      if (!client.edit && !(this.node.role === null && LOOPBACK.includes(client.address) && client.role === 'desk')) throw new Error('Gesperrt: Bitte zuerst entsperren');
+      const node = parseNode({ ...m.value, token: this.node.token });
+      if (!node.role) throw new Error('Bitte eine Rolle wählen');
+      assertOtherPc(node, this.port, this.networks.map((n) => n.address));
+      this.node = node;
+      this.saveSystem();
+      await this.store.flush();
+      this.send(client, { t: 'roleSet', ok: true });
+      this.onRole();
+    } catch (e) { this.send(client, { t: 'roleSet', ok: false, error: e.message }); }
+  }
+
+  audioData(m, client) {
     const e = this.engine;
+    if (client.role === 'signal' && typeof m.genre === 'string') e.audioGenre(m.genre);
     if (m.level) {
       e.audioLevel({ bass: finite(m.level.bass, 0, 1) ?? 0, energy: finite(m.level.energy, 0, 1) ?? 0, silent: m.level.silent === true });
     }
@@ -385,12 +436,17 @@ export class App {
     this.send(client, { t: 'login', ok: r.ok, wait: r.wait, isDefault: r.ok && this.gate.auth.isDefault });
   }
 
+  /** FOH and DJ PC may edit at the same time: whoever built on an old state must not overwrite the newer one. */
+  assertFresh(m) {
+    if (m.rev !== this.rev) throw new Error('Wurde gerade an einem anderen PC geändert. Bitte noch einmal versuchen.');
+  }
+
   edit(client, m) {
     switch (m.op) {
       case 'touch': return undefined;
       case 'section': {
         if (!SHOW_SECTIONS.includes(m.section)) throw new Error('Unbekannter Bereich');
-        if (m.rev !== this.rev) throw new Error('Wurde gerade an einer anderen Station geändert. Bitte noch einmal versuchen.');
+        this.assertFresh(m);
         this.replaceShow(parseShow({ ...this.show, [m.section]: m.value }));
         return;
       }
@@ -412,9 +468,11 @@ export class App {
         return;
       }
       case 'settings': {
+        if (m.rev !== undefined) this.assertFresh(m);
         this.settings = parseSettings(m.value);
         this.saveSystem();
         this.engine.setSettings(this.settings);
+        this.selectAudio();
         this.output.configure({ ...this.settings.artnet, enabled: this.artnetAllowed && this.settings.artnet.enabled });
         this.rev++;
         for (const c of this.clients.values()) this.admit(c);
@@ -423,6 +481,7 @@ export class App {
       }
       case 'accessKey': return this.setAccessKey(m.secret ?? null);
       case 'schedule': {
+        if (m.rev !== undefined) this.assertFresh(m);
         this.schedule.configure(parseSchedule(m.value));
         this.saveSystem();
         this.cleaningChanged = true;
@@ -443,6 +502,7 @@ export class App {
       case 'closeNow': this.schedule.closeNow(this.wallClock()); this.updateSchedule(); return;
       case 'lineup': {
         if (typeof m.text !== 'string') throw new Error('Text erwartet');
+        if (typeof m.base === 'string' && m.base !== this.lineup && m.text !== this.lineup) throw new Error('Das Lineup wurde gerade an einem anderen PC geändert. Bitte noch einmal eintragen.');
         this.lineup = m.text.slice(0, LINEUP_MAX);
         this.store.saveText('lineup', this.lineup);
         this.broadcast({ t: 'lineup', text: this.lineup });

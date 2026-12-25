@@ -4,6 +4,7 @@ import { djView } from './dj.js';
 import { statusBar } from './bar.js';
 import { accessGate } from './lock.js';
 import { mobileView } from './mobile.js';
+import { linkView, offlineBanner, roleView } from './role.js';
 import { S, connect, on } from './store.js';
 
 const main = document.getElementById('main');
@@ -19,22 +20,23 @@ const compact = () => {
 
 /** Views are { el, dispose }. Only the edit view offers controls that change the show. */
 async function show() {
-  const want = S.access.status !== 'ok' ? `gate-${S.access.status}` : !S.state || !S.show ? 'wait' : editing ? 'edit' : compact() ? 'mobile' : 'dj';
+  const want = S.kind === 'new' ? 'role' : S.kind === 'slave' && !S.online && !S.state ? 'link' : S.access.status !== 'ok' ? `gate-${S.access.status}` : !S.state || !S.show ? 'wait' : editing ? 'edit' : compact() ? 'mobile' : 'dj';
   const key = `${want}-${S.access.dj}-${S.access.cues}`;
   if (key === kind || want === 'wait') return;
   kind = key;
-  const next = want.startsWith('gate') ? accessGate() : want === 'edit' ? (await import('./edit/edit.js')).editView() : want === 'mobile' ? mobileView() : djView();
+  const next = want === 'role' ? roleView() : want === 'link' ? linkView() : want.startsWith('gate') ? accessGate() : want === 'edit' ? (await import('./edit/edit.js')).editView() : want === 'mobile' ? mobileView() : djView();
   if (kind !== key) { next.dispose(); return; } // superseded while loading
   view?.dispose();
   view = next;
   main.replaceChildren(view.el);
   document.body.classList.toggle('phone', want === 'mobile');
-  document.getElementById('bar').hidden = want.startsWith('gate');
+  document.getElementById('bar').hidden = want.startsWith('gate') || want === 'role';
 }
 
 statusBar(document.getElementById('bar'), { isEditing: () => editing });
 on('state', show);
 on('access', show);
+on('kind', show); on('link', show);
 on('login', (m) => {
   if (!m.ok) return;
   editing = true;
@@ -42,7 +44,7 @@ on('login', (m) => {
   if (m.isDefault) notice('Es gilt noch die Standard-PIN 1234. Bitte unter „System“ ändern.', 'warn', 9000);
 });
 on('locked', () => { editing = false; show(); });
-on('online', (v) => { document.getElementById('offline').hidden = v; });
+offlineBanner(document.getElementById('offline'));
 window.addEventListener('resize', show);
 
 // Kiosk hygiene: no context menu, no pinch zoom, no accidental text selection.
