@@ -1,0 +1,1 @@
+{ "name": "LightDesk", "short_name": "LightDesk", "display": "fullscreen", "background_color": "#0a0b0d", "theme_color": "#0a0b0d", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

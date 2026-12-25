@@ -1,0 +1,55 @@
+import './audio.js';
+import { h, notice } from './dom.js';
+import { djView } from './dj.js';
+import { statusBar } from './bar.js';
+import { accessGate } from './lock.js';
+import { mobileView } from './mobile.js';
+import { S, connect, on } from './store.js';
+
+const main = document.getElementById('main');
+let view = null;
+let kind = '';
+let editing = false;
+
+/** Phones and upright tablets get the compact layout, everything else the full desk. */
+const compact = () => {
+  const w = window.innerWidth; const ht = window.innerHeight;
+  return Math.min(w, ht) < 600 || (ht > w && w < 1100) || !S.access.dj;
+};
+
+/** Views are { el, dispose }. Only the edit view offers controls that change the show. */
+async function show() {
+  const want = S.access.status !== 'ok' ? `gate-${S.access.status}` : !S.state || !S.show ? 'wait' : editing ? 'edit' : compact() ? 'mobile' : 'dj';
+  const key = `${want}-${S.access.dj}-${S.access.cues}`;
+  if (key === kind || want === 'wait') return;
+  kind = key;
+  const next = want.startsWith('gate') ? accessGate() : want === 'edit' ? (await import('./edit/edit.js')).editView() : want === 'mobile' ? mobileView() : djView();
+  if (kind !== key) { next.dispose(); return; } // superseded while loading
+  view?.dispose();
+  view = next;
+  main.replaceChildren(view.el);
+  document.body.classList.toggle('phone', want === 'mobile');
+  document.getElementById('bar').hidden = want.startsWith('gate');
+}
+
+statusBar(document.getElementById('bar'), { isEditing: () => editing });
+on('state', show);
+on('access', show);
+on('login', (m) => {
+  if (!m.ok) return;
+  editing = true;
+  show();
+  if (m.isDefault) notice('Es gilt noch die Standard-PIN 1234. Bitte unter „System“ ändern.', 'warn', 9000);
+});
+on('locked', () => { editing = false; show(); });
+on('online', (v) => { document.getElementById('offline').hidden = v; });
+window.addEventListener('resize', show);
+
+// Kiosk hygiene: no context menu, no pinch zoom, no accidental text selection.
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('gesturestart', (e) => e.preventDefault());
+window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };
+document.addEventListener('visibilitychange', awake);
+awake();
+connect();

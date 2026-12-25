@@ -1,0 +1,436 @@
+{
+  "format": "lightdesk-profiles",
+  "version": 1,
+  "profiles": [
+    {
+      "id": "washer-rgb-3ch",
+      "name": "LED-Washer 35W RGB (3 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "washer",
+      "channels": [
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "washer-rgb-7ch",
+      "name": "LED-Washer RGB (7 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "washer",
+      "channels": [
+        {
+          "type": "dimmer",
+          "default": 0
+        },
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        },
+        {
+          "type": "strobe",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "control",
+          "label": "Programme"
+        },
+        {
+          "default": 0,
+          "type": "speed",
+          "label": "Programm-Tempo"
+        }
+      ]
+    },
+    {
+      "id": "par-rgbw-8ch",
+      "name": "LED-PAR RGBW (8 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "par",
+      "channels": [
+        {
+          "type": "dimmer",
+          "default": 0
+        },
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        },
+        {
+          "type": "white",
+          "default": 0
+        },
+        {
+          "type": "strobe",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "control",
+          "label": "Programme"
+        },
+        {
+          "default": 0,
+          "type": "speed",
+          "label": "Programm-Tempo"
+        }
+      ]
+    },
+    {
+      "id": "spot-rgbwauv-10ch",
+      "name": "Bühnenscheinwerfer RGBWA+UV (10 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "par",
+      "channels": [
+        {
+          "type": "dimmer",
+          "default": 0
+        },
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        },
+        {
+          "type": "white",
+          "default": 0
+        },
+        {
+          "type": "amber",
+          "default": 0
+        },
+        {
+          "type": "uv",
+          "default": 0
+        },
+        {
+          "type": "strobe",
+          "default": 0
+        },
+        {
+          "type": "control",
+          "label": "Programme",
+          "default": 0
+        },
+        {
+          "type": "speed",
+          "label": "Programm-Tempo",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "spot-rgbwauv-6ch",
+      "name": "PAR RGBWA+UV (6 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "par",
+      "channels": [
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        },
+        {
+          "type": "white",
+          "default": 0
+        },
+        {
+          "type": "amber",
+          "default": 0
+        },
+        {
+          "type": "uv",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "bar-rgb-3ch",
+      "name": "LED-Bar RGB (3 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "bar",
+      "channels": [
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "mh-spot-12ch",
+      "name": "Moving Head Spot (12 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "moving-head",
+      "channels": [
+        {
+          "type": "pan",
+          "default": 0
+        },
+        {
+          "type": "panFine",
+          "default": 0
+        },
+        {
+          "type": "tilt",
+          "default": 0
+        },
+        {
+          "type": "tiltFine",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "speed",
+          "label": "Pan/Tilt-Tempo (0 = schnell)"
+        },
+        {
+          "type": "dimmer",
+          "default": 0
+        },
+        {
+          "type": "strobe",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "colorWheel",
+          "slots": [
+            {
+              "name": "Weiß",
+              "value": 0,
+              "color": "#ffffff"
+            },
+            {
+              "name": "Rot",
+              "value": 16,
+              "color": "#ff0000"
+            },
+            {
+              "name": "Orange",
+              "value": 32,
+              "color": "#ff7a00"
+            },
+            {
+              "name": "Gelb",
+              "value": 48,
+              "color": "#ffe000"
+            },
+            {
+              "name": "Grün",
+              "value": 64,
+              "color": "#00ff30"
+            },
+            {
+              "name": "Blau",
+              "value": 80,
+              "color": "#0030ff"
+            },
+            {
+              "name": "Cyan",
+              "value": 96,
+              "color": "#00e5ff"
+            },
+            {
+              "name": "Magenta",
+              "value": 112,
+              "color": "#ff00c8"
+            }
+          ]
+        },
+        {
+          "default": 0,
+          "type": "gobo",
+          "slots": [
+            {
+              "name": "Offen",
+              "value": 0
+            },
+            {
+              "name": "Punkte",
+              "value": 8
+            },
+            {
+              "name": "Strahlen",
+              "value": 16
+            },
+            {
+              "name": "Spirale",
+              "value": 24
+            },
+            {
+              "name": "Scherben",
+              "value": 32
+            },
+            {
+              "name": "Ringe",
+              "value": 40
+            },
+            {
+              "name": "Sterne",
+              "value": 48
+            },
+            {
+              "name": "Blätter",
+              "value": 56
+            }
+          ]
+        },
+        {
+          "type": "goboRotation",
+          "default": 0
+        },
+        {
+          "type": "focus",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "control",
+          "label": "Reset / Auto"
+        }
+      ]
+    },
+    {
+      "id": "mh-wash-rgbw-14ch",
+      "name": "Moving Head Wash RGBW (14 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "moving-head",
+      "channels": [
+        {
+          "type": "pan",
+          "default": 0
+        },
+        {
+          "type": "panFine",
+          "default": 0
+        },
+        {
+          "type": "tilt",
+          "default": 0
+        },
+        {
+          "type": "tiltFine",
+          "default": 0
+        },
+        {
+          "type": "speed",
+          "default": 0
+        },
+        {
+          "type": "dimmer",
+          "default": 0
+        },
+        {
+          "type": "strobe",
+          "default": 0
+        },
+        {
+          "type": "red",
+          "default": 0
+        },
+        {
+          "type": "green",
+          "default": 0
+        },
+        {
+          "type": "blue",
+          "default": 0
+        },
+        {
+          "type": "white",
+          "default": 0
+        },
+        {
+          "type": "zoom",
+          "default": 0
+        },
+        {
+          "default": 0,
+          "type": "control",
+          "label": "Makros"
+        },
+        {
+          "default": 0,
+          "type": "control",
+          "label": "Reset"
+        }
+      ]
+    },
+    {
+      "id": "fogger-1ch",
+      "name": "Nebelmaschine (1 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "fogger",
+      "channels": [
+        {
+          "type": "fog",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "hazer-2ch",
+      "name": "Hazer (2 Kanal)",
+      "manufacturer": "Generisch",
+      "type": "fogger",
+      "channels": [
+        {
+          "type": "fog",
+          "default": 0
+        },
+        {
+          "type": "fan",
+          "default": 0
+        }
+      ]
+    }
+  ]
+}

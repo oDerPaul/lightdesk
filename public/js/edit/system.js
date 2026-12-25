@@ -1,0 +1,71 @@
+import { audio, audioPossible, devices, startAudio, stopAudio } from '../audio.js';
+import { h, notice } from '../dom.js';
+import { patternPad } from '../lock.js';
+import { S, edit, on } from '../store.js';
+import { btn, check, confirmBtn, form, num, range, select, text } from './form.js';
+
+const set = (group, v) => edit('settings', { value: { ...S.settings, [group]: typeof v === 'object' ? { ...S.settings[group], ...v } : v } });
+let found = [];
+
+function music({ refresh }) {
+  const c = S.settings.calm; const a = S.settings.audio;
+  const meter = (label) => { const i = h('i', {}); const el = h('div', { class: 'field' }, h('span', {}, label), h('div', { class: 'meter' }, i)); el.bar = i; return el; };
+  const bass = meter('Bass'); const energy = meter('Energie');
+  const box = h('div', { class: 'form' }, bass, energy);
+  box.live = () => { bass.bar.style.transform = `scaleX(${S.live?.b ?? 0})`; energy.bar.style.transform = `scaleX(${S.live?.e ?? 0})`; };
+  if (!found.length && audioPossible()) devices().then((d) => { if (d.length) { found = d; refresh(); } });
+  const source = S.state.audio;
+  return h('div', {}, h('p', {}, source ? `Musik kommt von: ${source.name}${source.client === S.id ? ' (diese Station)' : ' (andere Station)'}` : 'Zurzeit analysiert keine Station die Musik.'),
+    audio.error ? h('p', { class: 'warnbox' }, audio.error) : null, !audioPossible() ? h('p', { class: 'warnbox' }, 'Dieser Browser gibt Audio hier nicht frei. Auf dem DJ-PC das Kiosk-Startskript verwenden (siehe README).') : null,
+    form(select('Eingang an dieser Station', audio.deviceId, [['', 'Standardgerät'], ...found.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => [d.deviceId, d.label || `Eingang ${i + 1}`])], (deviceId) => { audio.deviceId = deviceId; if (audio.running) startAudio({ deviceId, force: true }); })),
+    h('div', { class: 'buttons' }, audio.running ? btn('Analyse hier beenden', stopAudio) : btn('Musik an dieser Station analysieren', async () => { await startAudio({ force: true }); found = await devices(); refresh(); }, 'accent', { disabled: !audioPossible() })), box,
+    h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v })), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Bewegungstempo in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v }))),
+    h('h3', {}, 'Takt'), form(num('Verzögerung ausgleichen in ms', a.latencyMs, (v) => set('audio', { latencyMs: v }), { min: -200, max: 500 }), num('Stille gilt als Signalausfall nach s', a.signalLossSeconds, (v) => set('audio', { signalLossSeconds: v }), { min: 10, max: 600 }), range('Helligkeit folgt der Lautstärke', a.dynamics, (v) => set('audio', { dynamics: v })), num('Auto-Mix wechselt nach Beats', S.settings.autoMix.beats, (v) => set('autoMix', { beats: v }), { min: 16, max: 1024, step: 16 })));
+}
+
+function midi() {
+  const m = S.midi; const targets = (list) => list.map((x) => [x.id, x.name]);
+  const ACTIONS = [['Fader und Drehregler', [['master', 'Floor-Dimmer'], ['stageMaster', 'Bühnen-Dimmer'], ['speed', 'Tempo ½× / 1× / 2×']]],
+    ['Tasten', [['cuePrev', 'Szene zurück'], ['cueNext', 'Szene weiter'], ['tap', 'Tap-Tempo'], ['autoMix', 'Auto-Mix an / aus'], ['stageMode', 'Bühne mitlaufen / unabhängig']]],
+    ['Programme', targets(S.show.programs), 'program'], ['Farben', targets(S.show.overlays), 'overlay'], ['Specials', targets(S.show.specials), 'special'], ['Grundlicht', targets(S.show.moods), 'mood']];
+  const name = (k) => { const [t, c, n] = k.split(':'); return `${t === 'cc' ? 'Regler' : 'Taste'} ${n} (Kanal ${+c + 1})`; };
+  return h('div', {}, h('p', {}, !m.available ? 'MIDI steht auf diesem Rechner nicht zur Verfügung. LightDesk läuft ohne.' : m.ports.length ? `Angeschlossen: ${m.ports.join(', ')}` : 'Kein MIDI-Gerät angeschlossen. Einfach einstecken, es wird automatisch erkannt.'),
+    check('Fader erst übernehmen, wenn sie den aktuellen Wert erreichen (kein Springen)', m.pickup, (pickup) => edit('midi', { value: { pickup, map: m.map } })),
+    ACTIONS.filter(([, l]) => l.length).map(([title, list, action]) => [h('h3', {}, title), h('table', {}, list.map(([id, label]) => {
+      const a = action ?? id; const target = action ? id : undefined; const cur = m.map.find((x) => x.action === a && x.target === target); const learning = m.learning?.action === a && m.learning?.target === target;
+      return h('tr', {}, h('td', {}, label), h('td', { class: 'quiet' }, learning ? 'Jetzt am MIDI-Gerät bedienen …' : cur ? name(cur.key) : 'nicht belegt'), h('td', {}, h('div', { class: 'buttons' }, learning ? btn('Abbrechen', () => edit('midiCancel')) : btn('Learn', () => edit('midiLearn', { action: a, target }), '', { disabled: !m.ports.length }), cur ? btn('Entfernen', () => edit('midi', { value: { pickup: m.pickup, map: m.map.filter((x) => x !== cur) } })) : null)));
+    }))]));
+}
+
+function mobile() {
+  const m = S.settings.mobile; let key = '';
+  return h('div', {}, h('p', {}, 'Adresse für Handy und Tablet: ', h('strong', {}, `${location.protocol}//${['localhost', '127.0.0.1'].includes(location.hostname) ? 'IP-des-Lichtrechners' : location.hostname}:${location.port}/mobile`)),
+    m.deskIps.length || S.hasAccessKey ? null : h('p', { class: 'warnbox' }, 'Noch ungeschützt: Jedes Gerät im selben Netz kann die normale DJ-Oberfläche öffnen. Bitte unten feste Stationen eintragen oder einen Zugangscode setzen, bevor Gäste ins WLAN kommen.'),
+    form(check('Mobilgeräte freigeben', m.enabled, (enabled) => set('mobile', { enabled })), check('Bereich: Programme, Farben, Specials', m.dj, (dj) => set('mobile', { dj })), check('Bereich: Szenen und Bühne', m.cues, (cues) => set('mobile', { cues })), check('Bearbeiten mit PIN erlauben', m.allowEdit, (allowEdit) => set('mobile', { allowEdit }))),
+    h('h3', {}, 'Feste Stationen'), h('p', { class: 'note' }, 'IP-Adressen, die die volle Oberfläche bekommen, etwa der DJ-PC. Ist mindestens eine eingetragen, gilt jedes andere Gerät als Mobilgerät. Der Lichtrechner selbst hat immer Zugriff.'),
+    form(text('IP-Adressen, mit Komma getrennt', m.deskIps.join(', '), (v) => set('mobile', { deskIps: v.split(/[\s,;]+/).filter(Boolean) }), { maxLength: 500, placeholder: '192.168.1.20' })),
+    h('h3', {}, 'Zugangscode'), h('p', { class: 'note' }, S.hasAccessKey ? 'Ein Code ist gesetzt. Neue Geräte müssen ihn einmal eingeben. Ein neuer Code meldet alle ab.' : 'Kein Code gesetzt.'),
+    form(text('Neuer Code (4 bis 8 Ziffern)', '', (v) => { key = v; }, { inputMode: 'numeric', maxLength: 8 })), h('div', { class: 'buttons' }, btn('Code setzen', async () => { if (await edit('accessKey', { secret: key })) notice('Zugangscode gesetzt'); }), S.hasAccessKey ? confirmBtn('Code entfernen', () => edit('accessKey', { secret: null })) : null));
+}
+
+let kind = null; let first = null;
+function system({ refresh }) {
+  const a = S.settings.artnet; let pin = ''; kind ??= S.secretType;
+  const save = async (type, secret) => { if (await edit('secret', { type, secret })) { notice(type === 'pin' ? 'Neue PIN gilt ab sofort' : 'Neues Muster gilt ab sofort'); first = null; refresh(); } };
+  return h('div', {}, h('h3', {}, 'Art-Net-Ausgabe'), S.state.artnet.error ? h('p', { class: 'warnbox' }, `Letzter Fehler: ${S.state.artnet.error}`) : null,
+    form(check('Ausgabe aktiv', a.enabled, (enabled) => set('artnet', { enabled })), text('Ziel-IP (mehrere mit Komma)', a.targets.join(', '), (v) => set('artnet', { targets: v.split(/[\s,;]+/).filter(Boolean) }), { maxLength: 300 }), num('UDP-Port', a.port, (port) => set('artnet', { port }), { min: 1, max: 65535 }), text('Netzwerkkarte (eigene IP, leer = automatisch)', a.bindIp, (bindIp) => set('artnet', { bindIp }))),
+    h('p', { class: 'note' }, 'Netzwerk-Node: seine IP-Adresse. USB-Dongle mit Art-Net-Software auf diesem PC: 127.0.0.1. Broadcast: 255.255.255.255 oder z. B. 192.168.1.255.'),
+    h('h3', {}, 'Übergänge und Mechanik'), form(num('Standard-Überblendzeit in s', S.settings.fades.default, (v) => set('fades', { default: v }), { min: 0.5, max: 15, step: 0.5 }), num('Überblendung bei Farben in s', S.settings.fades.overlay, (v) => set('fades', { overlay: v }), { min: 0, max: 15, step: 0.1 }),
+      num('Heads: Dämpfung in ms', S.settings.motion.smoothingMs, (v) => set('motion', { smoothingMs: v }), { min: 100, max: 2000, step: 50 }), num('Heads: Höchsttempo (Vollbereiche pro s)', S.settings.motion.maxSpeed, (v) => set('motion', { maxSpeed: v }), { min: 0.05, max: 2, step: 0.05 }), num('Farb-/Goborad frühestens nach Beats', S.settings.wheels.holdBeats, (v) => set('wheels', { holdBeats: v }), { min: 8, max: 256, step: 8 })),
+    h('h3', {}, 'Sperre'), form(num('Automatisch sperren nach Minuten', S.settings.editLockMinutes, (v) => set('editLockMinutes', v), { min: 1, max: 240 }), select('Entsperren mit', kind, [['pin', 'PIN'], ['pattern', 'Muster']], (v) => { kind = v; first = null; refresh(); })),
+    kind === 'pin' ? [form(text('Neue PIN (4 bis 8 Ziffern)', '', (v) => { pin = v; }, { inputMode: 'numeric', maxLength: 8 })), h('div', { class: 'buttons' }, btn('PIN ändern', () => save('pin', pin)))]
+      : h('div', { class: 'lock' }, h('p', {}, first ? 'Zur Bestätigung noch einmal zeichnen' : 'Neues Muster zeichnen (mindestens 4 Punkte)'), patternPad((c) => { if (!first) { if (c.length < 4) notice('Mindestens 4 Punkte verbinden', 'error'); else first = c; } else if (first === c) { save('pattern', c); return; } else { first = null; notice('Die Muster stimmen nicht überein', 'error'); } refresh(); })));
+}
+on('locked', () => { kind = null; first = null; });
+
+export const PAGES = [
+  { id: 'music', title: 'Musik & Ruhephasen', render: music },
+  { id: 'midi', title: 'MIDI', render: midi },
+  { id: 'mobile', title: 'Mobilgeräte', render: mobile },
+  { id: 'system', title: 'System', render: system },
+];

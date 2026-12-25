@@ -1,0 +1,205 @@
+import { fader, gradient, h } from './dom.js';
+import { roomView } from './room.js';
+import { S, clockText, masterDate, on, send } from './store.js';
+
+const STAGE_COLORS = [['Warm', { color: '#ffc890' }, '#ffc890'], ['Weiß', { color: '#ffffff' }, '#ffffff'], ['Amber', { color: '#000000', amber: 1, white: 0.2 }, '#ffa030'], ['Rot', { color: '#ff0010' }, '#ff0010'],
+  ['Pink', { color: '#ff1090' }, '#ff1090'], ['Blau', { color: '#0a28ff' }, '#0a28ff'], ['Grün', { color: '#00ff40' }, '#00ff40'], ['UV', { color: '#000000', uv: 1 }, '#6a20ff']];
+const pref = { get: (k, d) => localStorage.getItem(`lightdesk.${k}`) ?? d, set: (k, v) => localStorage.setItem(`lightdesk.${k}`, v) };
+
+/** Button whose countdown bar runs with the master's timer. */
+function tile({ cls = '', label, hint, swatch, press, release, title }) {
+  const bar = h('i', { class: 'timer' }); const left = h('span', { class: 'left' });
+  const el = h('button', { class: `tile ${cls}`, title }, swatch && h('span', { class: 'swatch', style: { background: swatch } }),
+    h('span', { class: 'name' }, label), hint && h('span', { class: 'hint' }, hint), left, bar);
+  if (release) {
+    let id = null; let keep = null;
+    const up = (e) => { if (e && e.pointerId !== id) return; if (id === null) return; id = null; clearInterval(keep); release(); };
+    el.addEventListener('pointerdown', (e) => {
+      if (id !== null) return;
+      id = e.pointerId; el.setPointerCapture(id); press();
+      keep = setInterval(() => send({ t: 'hold' }), 400);
+    });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
+    const blur = () => up(null);
+    window.addEventListener('blur', blur);
+    el.dispose = () => { window.removeEventListener('blur', blur); up(null); };
+  } else el.addEventListener('click', press);
+  el.set = (on, timer) => {
+    el.classList.toggle('on', on); el.setAttribute('aria-pressed', on);
+    const rest = timer?.duration ? Math.max(0, timer.remaining - (performance.now() - S.stateAt)) : null;
+    bar.style.transform = `scaleX(${rest === null ? 0 : rest / timer.duration})`;
+    left.textContent = rest === null ? '' : `${Math.ceil(rest / 1000)} s`;
+  };
+  return el;
+}
+
+const st = () => S.state;
+
+export function programTiles() {
+  return S.show.programs.map((p) => {
+    const t = tile({ cls: 'program', label: p.name, hint: p.hint, press: () => send({ t: 'program', id: p.id }) });
+    t.refresh = () => { t.set(st().program === p.id && st().mood === null); t.classList.toggle('calm', st().calm); };
+    return t;
+  });
+}
+
+export function overlayTiles() {
+  return S.show.overlays.map((o) => {
+    const t = tile({ cls: 'overlay', label: o.name, swatch: gradient(o.colors), press: () => send({ t: 'overlay', id: st().overlay?.id === o.id ? null : o.id }) });
+    t.refresh = () => { const a = st().overlay; t.set(a?.id === o.id, a?.id === o.id ? a : null); };
+    return t;
+  });
+}
+
+export function specialTiles() {
+  return S.show.specials.map((d) => {
+    const run = (on) => send({ t: 'special', id: d.id, on });
+    const t = tile({ cls: `special ${d.type}`, label: d.name, hint: d.mode === 'hold' ? 'halten' : null,
+      press: () => run(d.mode === 'hold' ? true : !st().specials.some((s) => s.id === d.id)), release: d.mode === 'hold' ? () => run(false) : null });
+    t.refresh = () => { const a = st().specials.find((s) => s.id === d.id); t.set(Boolean(a), a); };
+    return t;
+  });
+}
+
+export function moodTiles() {
+  return S.show.moods.map((m) => {
+    const t = tile({ cls: 'mood', label: m.name, swatch: m.wash.color, press: () => send({ t: 'mood', id: st().mood === m.id ? null : m.id }) });
+    t.refresh = () => t.set(st().mood === m.id);
+    return t;
+  });
+}
+
+export function tapTile() {
+  let taps = [];
+  const el = h('button', { class: 'tile tap' }, h('span', { class: 'name' }, 'TAP'), h('span', { class: 'hint' }, 'im Takt tippen'));
+  el.addEventListener('pointerdown', () => {
+    const now = performance.now();
+    if (now - (taps.at(-1) ?? 0) > 2000) taps = [];
+    taps = [...taps, now].slice(-8);
+    const n = taps.length - 1;
+    send({ t: 'tempo', align: true, bpm: n >= 2 ? (60000 * n) / (taps[n] - taps[0]) : null });
+  });
+  return el;
+}
+
+/** Current / next scene and the two step buttons, shared by the desk and the phone. */
+export function cueControls() {
+  const now = h('strong', {}); const next = h('span', {});
+  const back = h('button', { class: 'tile step', onclick: () => send({ t: 'cue', dir: -1 }) }, h('span', { class: 'name' }, '◀ Zurück'));
+  const fwd = h('button', { class: 'tile step go', onclick: () => send({ t: 'cue', dir: 1 }) }, h('span', { class: 'name' }, 'Weiter ▶'));
+  const end = h('button', { class: 'btn', onclick: () => send({ t: 'cue', id: null }) }, 'Szenen beenden');
+  return { now, next, back, fwd, end, refresh() {
+    const scenes = S.show.scenes; const i = scenes.findIndex((s) => s.id === st().cue);
+    now.textContent = scenes[i]?.name ?? 'Keine Szene aktiv';
+    next.textContent = scenes[i + 1]?.name ?? (scenes.length ? 'Ende der Liste' : 'Noch keine Szenen angelegt');
+    back.disabled = i <= 0; fwd.disabled = i + 1 >= scenes.length; end.disabled = i < 0;
+    return i;
+  } };
+}
+
+const area = (title, cls, extra, ...children) => h('section', { class: `area ${cls}` }, h('header', {}, h('h2', {}, title), extra), ...children);
+const grid = (tiles, cols) => h('div', { class: 'grid', style: { '--cols': cols } }, tiles);
+
+export function djView() {
+  const off = []; let tiles = [];
+  const access = { ...S.access };
+  let tab = access.cues ? pref.get('tab', 'club') : 'club'; if (!access.dj) tab = 'show'; let corner = pref.get('corner', 'lineup');
+
+  // --- lower strip, identical in both tabs ---
+  const tap = tapTile();
+  const nudge = (d) => h('button', { class: 'btn big', onclick: () => send({ t: 'tempo', bpm: Math.round(st().bpm) + d }) }, d > 0 ? '+1' : '−1');
+  const sync = h('button', { class: 'btn big toggle', onclick: () => send({ t: 'autoSync', on: !st().autoSync }) }, 'Auto-Sync');
+  const speeds = [[0.5, '½×'], [1, '1×'], [2, '2×']].map(([v, l]) => { const b = h('button', { class: 'btn big', onclick: () => send({ t: 'speed', v }) }, l); b.v = v; return b; });
+  const master = fader({ label: 'Floor', get: () => st().master, set: (v) => send({ t: 'master', v }), id: 'f-floor' });
+  const stage = fader({ label: 'Bühne', get: () => st().stageMaster, set: (v) => send({ t: 'stageMaster', v }), id: 'f-stage' });
+  const follow = h('button', { class: 'btn big toggle', onclick: () => send({ t: 'stageMode', v: st().stageMode === 'follow' ? 'manual' : 'follow' }) });
+  const room = roomView();
+  const lineup = h('div', { class: 'lineup' });
+  const cornerBody = h('div', { class: 'corner-body' });
+  const cornerButtons = [['lineup', 'Lineup'], ['room', 'Raum']].map(([k, l]) => { const b = h('button', { class: 'btn', onclick: () => { corner = k; pref.set('corner', k); showCorner(); } }, l); b.k = k; return b; });
+  const showCorner = () => { cornerBody.replaceChildren(corner === 'room' ? room : lineup); cornerButtons.forEach((b) => b.classList.toggle('sel', b.k === corner)); room.draw(); };
+  const strip = h('div', { class: 'strip' },
+    h('div', { class: 'tempo' }, tap, h('div', { class: 'tempo-keys' }, nudge(-1), nudge(1), sync, speeds)),
+    h('div', { class: 'faders' }, master, access.cues ? h('div', { class: 'stage-row' }, stage, follow) : null),
+    h('div', { class: 'corner' }, h('div', { class: 'corner-tabs' }, cornerButtons), cornerBody));
+
+  const body = h('div', { class: 'dj-body' });
+  const tabs = [access.dj && ['club', 'Club'], access.cues && ['show', 'Szenen / Show']].filter(Boolean).map(([k, l]) => { const b = h('button', { class: 'tab', role: 'tab', onclick: () => { tab = k; pref.set('tab', k); build(); } }, l); b.k = k; return b; });
+  const closed = h('div', { class: 'shut', hidden: true });
+  const el = h('div', { class: 'dj' }, h('nav', { class: 'tabs', role: 'tablist' }, tabs), body, strip, closed);
+
+  const columns = (n) => (n > 9 ? 4 : n > 4 ? 3 : 2);
+
+  function clubTab() {
+    const programs = programTiles(); const overlays = overlayTiles();
+    const mix = h('button', { class: 'btn toggle', onclick: () => send({ t: 'autoMix', on: !st().autoMix }) }, 'Auto-Mix');
+    mix.refresh = () => { mix.classList.toggle('sel', st().autoMix); mix.setAttribute('aria-pressed', st().autoMix); };
+    const sp = specialTiles(); const mo = moodTiles();
+    tiles = [...programs, ...overlays, ...sp, ...mo, mix];
+    return h('div', { class: 'club' },
+      area('Programme', 'programs', mix, grid(programs, columns(programs.length))),
+      area('Farben', 'overlays', null, grid(overlays, overlays.length > 8 ? 3 : 2)),
+      h('div', { class: 'stack' }, area('Specials', 'specials', null, grid(sp, 2)), mo.length ? area('Grundlicht Floor', 'moods', null, grid(mo, 2)) : null));
+  }
+
+  function showTab() {
+    const mo = moodTiles(); const sp = access.dj ? specialTiles() : []; const cue = cueControls();
+    const list = h('ol', { class: 'cue-list' }, S.show.scenes.map((s) => h('li', {}, h('button', { class: 'cue', onclick: () => send({ t: 'cue', id: s.id }) }, s.name))));
+    const colors = STAGE_COLORS.map(([l, look, css]) => {
+      const t = tile({ cls: 'overlay stage-color', label: l, swatch: css, press: () => send({ t: 'stageLook', ...look }) });
+      t.refresh = () => { const a = st().stageLook; t.set(st().stageMode === 'manual' && st().cue === null && a.color === look.color && (a.uv ?? 0) === (look.uv ?? 0) && (a.amber ?? 0) === (look.amber ?? 0)); };
+      return t;
+    });
+    const marks = { refresh() {
+      const i = S.show.scenes.findIndex((s) => s.id === st().cue);
+      [...list.children].forEach((li, k) => {
+        if (k === i && !li.classList.contains('on')) li.scrollIntoView({ block: 'nearest' });
+        li.classList.toggle('on', k === i); li.classList.toggle('next', k === i + 1);
+      });
+    } };
+    tiles = [...mo, ...sp, ...colors, cue, marks];
+    return h('div', { class: 'show' }, area('Szenen', 'cues', cue.end, list),
+      h('section', { class: 'player' }, h('div', { class: 'now' }, h('small', {}, 'Jetzt'), cue.now), h('div', { class: 'next' }, h('small', {}, 'Danach'), cue.next), h('div', { class: 'steps' }, cue.back, cue.fwd)),
+      h('div', { class: 'stack' }, area('Bühnenfarbe', 'stage-colors', null, grid(colors, 4)), mo.length ? area('Grundlicht Floor', 'moods', null, grid(mo, 2)) : null, sp.length ? area('Specials', 'specials', null, grid(sp, 3)) : null));
+  }
+
+  function build() {
+    tiles.forEach((t) => t.dispose?.());
+    body.replaceChildren(tab === 'show' ? showTab() : clubTab());
+    tabs.forEach((b) => { b.classList.toggle('sel', b.k === tab); b.setAttribute('aria-selected', b.k === tab); });
+    refresh(); drawLineup();
+  }
+
+  function refresh() {
+    const s = st();
+    tiles.forEach((t) => t.refresh?.());
+    sync.classList.toggle('sel', s.autoSync); sync.setAttribute('aria-pressed', s.autoSync);
+    speeds.forEach((b) => b.classList.toggle('sel', b.v === s.speed));
+    follow.textContent = s.stageMode === 'follow' ? 'Läuft mit Floor' : 'Unabhängig';
+    follow.classList.toggle('sel', s.stageMode === 'follow');
+    master.update(); stage.update();
+    const p = s.plan;
+    closed.hidden = !p.closed;
+    if (p.closed) closed.replaceChildren(h('div', {}, h('strong', {}, p.closed === 'cleaning' ? 'Putzlicht' : 'Standby'),
+      h('p', {}, 'Außerhalb der Betriebszeit ist die Show gesperrt.'), h('p', {}, 'Zum Öffnen: Bearbeiten → Zeitplan → Jetzt öffnen')));
+  }
+
+  /** Lines like "23:00 – 01:00 Name" (newline or | separated); the act on stage is highlighted. */
+  function drawLineup() {
+    const d = masterDate(); const now = d ? d.getUTCHours() * 60 + d.getUTCMinutes() : -1;
+    const lines = S.lineup.split(/\n|\|/).map((l) => l.trim()).filter(Boolean);
+    lineup.replaceChildren(...(lines.length ? lines.map((l) => {
+      const m = l.match(/^(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})/);
+      const a = m && m[1] * 60 + +m[2]; const b = m && m[3] * 60 + +m[4];
+      const live = m && (a < b ? now >= a && now < b : now >= a || now < b);
+      return h('div', { class: live ? 'live' : '' }, l);
+    }) : [h('div', { class: 'empty' }, 'Noch kein Lineup. Eintragen unter Bearbeiten → Lineup.')]));
+  }
+
+  let minute = '';
+  off.push(on('state', refresh), on('config', build), on('lineup', drawLineup), on('live', () => { if (corner === 'room') room.draw(); }),
+    on('second', () => { tiles.forEach((t) => t.refresh?.()); const m = clockText(masterDate()); if (m !== minute) { minute = m; drawLineup(); } }));
+  const smooth = setInterval(() => { if (st()?.overlay?.duration || st()?.specials.length) tiles.forEach((t) => t.refresh?.()); }, 100);
+  build(); showCorner();
+  return { el, dispose: () => { off.forEach((f) => f()); clearInterval(smooth); tiles.forEach((t) => t.dispose?.()); } };
+}

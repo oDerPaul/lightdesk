@@ -1,0 +1,25 @@
+name: Portables Paket
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm prune --omit=dev && npm run portable
+      - run: |
+          mkdir LightDesk
+          cp -r LICENSE README.md package.json package-lock.json start.bat start.sh node_modules presets public runtime scripts server shared tools LightDesk/
+          zip -qr "LightDesk-${GITHUB_REF_NAME}-portable.zip" LightDesk
+      # Tags with a hyphen (v1.0.0-pre.1) become pre-releases.
+      - run: gh release create "$GITHUB_REF_NAME" LightDesk-*-portable.zip --title "LightDesk ${GITHUB_REF_NAME#v}" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
