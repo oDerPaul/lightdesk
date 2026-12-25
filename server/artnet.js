@@ -1,4 +1,5 @@
 import dgram from 'node:dgram';
+import { resolveOutput } from './network.js';
 
 export const ARTNET_PORT = 6454;
 
@@ -36,7 +37,9 @@ export class ArtNetOutput {
     clearTimeout(this.retry);
     this.#close();
     this.ready = false;
-    if (!this.config.enabled) { this.error = null; return; }
+    this.error = null;
+    this.route = resolveOutput(this.config);
+    if (!this.config.enabled) return;
     const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     this.socket = socket;
     socket.on('error', (e) => {
@@ -47,12 +50,19 @@ export class ArtNetOutput {
       this.retry.unref();
     });
     // Port 0: we only transmit, so other Art-Net software may keep 6454.
-    socket.bind({ port: 0, address: this.config.bindIp || undefined }, () => {
+    socket.bind({ port: 0, address: this.route.bindIp || undefined }, () => {
       if (this.socket !== socket) return;
       try { socket.setBroadcast(true); } catch (e) { this.#fail(e); }
       this.ready = true;
     });
   }
+
+  /** Reopens the output when network adapters came, went or changed their address. */
+  refresh() {
+    if (this.config.enabled && JSON.stringify(resolveOutput(this.config)) !== JSON.stringify(this.route)) this.#open();
+  }
+
+  get problem() { return this.config.enabled ? this.error ?? this.route.warning : null; }
 
   #fail(e) {
     if (this.error !== e.message) console.error(`[artnet] ${e.message}`);
@@ -66,10 +76,10 @@ export class ArtNetOutput {
       const seq = ((this.seq.get(universe) ?? 0) % 255) + 1; // 1..255, 0 means "disabled"
       this.seq.set(universe, seq);
       const packet = buildArtDmx(universe, seq, data);
-      for (const ip of this.config.targets) {
+      for (const ip of this.route.targets) {
         this.socket.send(packet, this.config.port, ip, (e) => {
           if (e) this.#fail(e);
-          else { this.frames++; if (this.config.targets.length === 1) this.error = null; }
+          else { this.frames++; if (this.route.targets.length === 1) this.error = null; }
         });
       }
     }

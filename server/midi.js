@@ -38,7 +38,9 @@ export class Midi {
   }
 
   start() {
-    this.child = fork(fileURLToPath(new URL('./midi-worker.js', import.meta.url)), { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    this.child = fork(fileURLToPath(new URL('./midi-worker.js', import.meta.url)), {
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, // only matters inside the desktop app
+    });
     this.child.on('message', (m) => {
       if (m.bytes) this.receive(m.bytes);
       if (m.ready !== undefined) { this.available = m.ready; this.onChange(); }

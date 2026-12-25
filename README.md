@@ -10,13 +10,21 @@ Musikgesteuerte Lichtsteuerung für Clubs und Veranstaltungen. Läuft lokal unte
 
 ## Starten
 
-**Fertiges Paket** (von der Release-Seite): entpacken, dann `start.bat` (Windows) oder `./start.sh` (Linux) ausführen. Node.js ist enthalten, installiert wird nichts.
+Auf der [Release-Seite](../../releases) die passende Datei laden, in einen eigenen Ordner legen und starten. Es wird nichts installiert.
 
-**Aus dem Quellcode:** [Node.js](https://nodejs.org) ab Version 22 installieren, dann dieselben Startskripte verwenden. Beim ersten Start laden sie einmalig die Abhängigkeiten.
+| System | Datei | Start |
+| --- | --- | --- |
+| Windows 10/11 | `LightDesk-Portable.exe` | Doppelklick |
+| Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, dann `./LightDesk-x86_64.AppImage` |
 
-Danach im Browser `http://localhost:8090` öffnen. Die PIN zum Bearbeiten ist anfangs **1234**, bitte gleich unter *Bearbeiten → System* ändern.
+LightDesk öffnet sich im Vollbild. Gleichzeitig läuft der Server für DJ-PC, Tablet und Handy auf Port 8090. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
 
-Unter Windows fragt die Firewall beim ersten Start nach. Für den Zugriff vom DJ-PC muss das private Netzwerk erlaubt sein.
+- **PIN zum Bearbeiten:** anfangs **1234**, bitte gleich unter *Bearbeiten → System* ändern.
+- **Fenster statt Vollbild:** `F11`. **Beenden:** *Bearbeiten → System → LightDesk beenden* oder `Alt+F4`.
+- **Windows warnt beim ersten Start** („Der Computer wurde durch Windows geschützt“), weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
+- **Firewall:** Beim ersten Start den Zugriff für private Netzwerke erlauben, sonst erreichen DJ-PC und Handy den Server nicht.
+
+**Aus dem Quellcode oder ohne Bildschirm** (z. B. Mini-PC als reiner Server): Repository klonen, [Node.js](https://nodejs.org) ab Version 22 installieren und `start.bat` oder `./start.sh` ausführen. Die Oberfläche liegt dann unter `http://localhost:8090`.
 
 ## Vor dem ersten Einsatz
 
@@ -37,21 +45,33 @@ Handy, Tablet ──WLAN───┼── Lichtrechner (LightDesk) ── Art-N
 FOH-Touchscreen ───────┘
 ```
 
-Der Lichtrechner bekommt eine feste IP, z. B. `192.168.1.10`. Alle Stationen zeigen denselben Stand.
+### Netzwerk und IP-Adressen
 
-| Ausgabe | Art-Net-Ziel |
+LightDesk schreibt keinen Adressbereich vor. **Alle Adressen in dieser Anleitung sind Beispiele und frei an das eigene Netz anpassbar**, etwa `192.168.200.x` mit Subnetzmaske `255.255.255.0` oder die bei Lichtnetzen üblichen Bereiche `2.x.x.x` und `10.x.x.x` mit `255.0.0.0`. Wichtig ist nur: feste Adressen, gleiche Subnetzmaske, jede Adresse einmal.
+
+Beispiel für ein Club-Netz:
+
+| Gerät | Adresse |
 | --- | --- |
-| Netzwerk-Node | IP des Nodes, z. B. `192.168.1.50` (empfohlen) |
-| USB-Dongle mit Art-Net-Software auf demselben PC | `127.0.0.1` |
-| Broadcast | `255.255.255.255` oder `192.168.1.255` |
+| FOH-PC (Master, LightDesk) | `192.168.200.10` |
+| DJ-Pult (Browser) | `192.168.200.11` |
+| Art-Net-Node, falls genutzt | `192.168.200.20` |
+| Broadcast, falls kein festes Ziel | `192.168.200.255` |
 
-Bei mehreren Netzwerkkarten unter *System* die eigene IP der richtigen Karte eintragen. Universen zählen ab 0, manche Nodes ab 1. USB-DMX-Interfaces ohne Art-Net werden nicht direkt unterstützt.
+Unter *Bearbeiten → System* einstellen:
+
+- **Netzwerkkarte:** die Karte im Lichtnetz wählen. Das ist wichtig, sobald der PC mehrere hat, z. B. WLAN und Licht-LAN.
+- **Ziel:** am besten die feste IP des Nodes. *Broadcast* berechnet LightDesk selbst aus der gewählten Karte. Für einen USB-Dongle mit Art-Net-Software am selben PC *Dongle an diesem PC* wählen.
+
+Universen zählen ab 0, manche Nodes ab 1. USB-DMX-Interfaces ohne Art-Net werden nicht direkt unterstützt.
 
 ### DJ-PC im Kiosk-Modus
 
+Auf dem DJ-PC genügt ein Browser. Das passende Startskript liegt im Repository:
+
 ```
-scripts\windows\kiosk.bat http://192.168.1.10:8090
-scripts/linux/kiosk.sh http://192.168.1.10:8090
+scripts\windows\kiosk.bat http://192.168.200.10:8090
+scripts/linux/kiosk.sh http://192.168.200.10:8090
 ```
 
 Das Skript öffnet Chrome, Chromium oder Edge im Vollbild und erlaubt den Audio-Eingang. Ohne das Skript geben Browser Audio nur über `localhost` oder HTTPS frei. Kiosk beenden: `Alt+F4`.
@@ -68,16 +88,18 @@ Ohne Browser geht es mit dem Audio-Helper (benötigt [ffmpeg](https://ffmpeg.org
 
 ```
 node tools/audio-helper.js --list
-node tools/audio-helper.js --url ws://192.168.1.10:8090/ws --device "Line In (USB Audio)"
+node tools/audio-helper.js --url ws://192.168.200.10:8090/ws --device "Line In (USB Audio)"
 ```
 
 ### Handy und Tablet
 
-`http://192.168.1.10:8090/mobile` öffnen. Die Freigabe ist anfangs aus und wird unter *Bearbeiten → Mobilgeräte* eingeschaltet, getrennt für Club- und Szenenbedienung. Internet ist nicht nötig.
+`http://192.168.200.10:8090/mobile` öffnen. Die Freigabe ist anfangs aus und wird unter *Bearbeiten → Mobilgeräte* eingeschaltet, getrennt für Club- und Szenenbedienung. Internet ist nicht nötig.
 
 > **Wenn Gäste im selben WLAN sind:** Trage den DJ-PC als *feste Station* ein oder setze einen *Zugangscode*. Ohne eines von beiden kann jedes Gerät im Netz die normale DJ-Oberfläche öffnen. Besser ist ein eigenes Netz für die Technik, denn Art-Net selbst kennt keinen Schutz und die Verbindung ist unverschlüsselt.
 
 ### Autostart
+
+Für die fertigen Programme genügt eine Verknüpfung im Autostart des Systems. Für den Betrieb aus dem Quellcode:
 
 - Windows: `powershell -ExecutionPolicy Bypass -File scripts\windows\autostart.ps1` (entfernen mit `-Remove`)
 - Linux: `sudo scripts/linux/install-service.sh` (entfernen mit `--remove`)
@@ -103,7 +125,7 @@ Farben und Specials können nach einer eingestellten Zeit von selbst enden, der 
 
 ## Daten und Showfiles
 
-Alles liegt im Ordner `data/`. Den ganzen LightDesk-Ordner auf einen anderen PC oder USB-Stick kopieren genügt, auch zwischen Windows und Linux. Nur kopieren, wenn LightDesk beendet ist.
+Alles liegt im Ordner `data/` neben dem Programm, nichts in der Registry, in `%APPDATA%` oder `~/.config`. Zum Umziehen Programm und `data/` zusammen auf einen anderen PC oder USB-Stick kopieren. Beide Programme können denselben Ordner nutzen: `.exe` und `.AppImage` nebeneinander legen. Nur kopieren, wenn LightDesk beendet ist.
 
 | Datei | Inhalt |
 | --- | --- |
@@ -111,11 +133,12 @@ Alles liegt im Ordner `data/`. Den ganzen LightDesk-Ordner auf einen anderen PC 
 | `data/show.json` | Arbeitskopie. Jede Änderung landet sofort hier, im Showfile erst mit *Speichern* |
 | `data/backups/` | die letzten fünf Stände je Show |
 | `data/system.json` | Art-Net, PIN (als Hash), Zeitplan, Mobilfreigabe, Musik |
+| `data/app/`, `data/lightdesk.log` | Fensterdaten und Protokoll des Programms, können gelöscht werden |
 | `data/lineup.txt`, `data/midi-map.json`, `data/state.json` | Lineup, MIDI-Belegung, letzter Bedienzustand |
 
-Für einen Stick, der auch auf PCs ohne Node.js läuft: `npm run portable` lädt Node.js für Windows und Linux nach `runtime/`. Manche Linux-Systeme hängen Sticks mit `noexec` ein, dann den Ordner auf die Festplatte kopieren.
+Beim Start entpacken sich beide Programme vorübergehend in den Temp-Ordner des Systems. Manche Linux-Systeme hängen Sticks mit `noexec` ein, dann den Ordner auf die Festplatte kopieren.
 
-PIN vergessen: LightDesk beenden, `npm run reset-pin` ausführen. Danach gilt wieder 1234.
+PIN vergessen: LightDesk beenden, in `data/system.json` den ganzen Block `"auth": { … },` löschen und neu starten. Danach gilt wieder 1234. Aus dem Quellcode geht auch `npm run reset-pin`.
 
 ## Sicherheit im Betrieb
 
@@ -129,7 +152,8 @@ PIN vergessen: LightDesk beenden, `npm run reset-pin` ausführen. Danach gilt wi
 | --- | --- | --- |
 | `LIGHTDESK_PORT` | `8090` | Port der Weboberfläche |
 | `LIGHTDESK_HOST` | `0.0.0.0` | `127.0.0.1` sperrt den Zugriff aus dem Netz |
-| `LIGHTDESK_DATA` | `./data` | anderer Datenordner |
+| `LIGHTDESK_DATA` | `data/` neben dem Programm | anderer Datenordner |
+| `LIGHTDESK_WINDOWED=1` | aus | Fenster statt Vollbild |
 | `LIGHTDESK_ARTNET=off`, `LIGHTDESK_MIDI=off` | an | zum Ausprobieren ohne Anlage |
 | `LIGHTDESK_TIMER_SLACK_MS` | Windows `16`, Linux `1.5` | Windows-Timer sind ungenau, deshalb wartet LightDesk dort aktiv und belegt dafür knapp die Hälfte eines CPU-Kerns. Kleinere Werte sparen Leistung, der Takt schwankt dann. |
 
@@ -138,12 +162,15 @@ HTTPS: Zertifikat als `data/tls/cert.pem` und `data/tls/key.pem` ablegen. `/api/
 ## Entwicklung
 
 ```
+desktop/  Programmhülle (Electron), startet den Server als eigenen Prozess
 server/   Engine, Art-Net, WebSocket, Speicherung   (Node.js, einzige Pflicht-Abhängigkeit: ws)
 shared/   Beat-Erkennung, läuft im Browser und im Audio-Helper
 public/   Oberfläche ohne Framework und ohne Build-Schritt
 presets/  Beispielshow und Geräteprofile
 tests/    npm test
 ```
+
+Die Programme baut `npm ci && npm run build` nach `dist/`, jeweils für das eigene System. Ein Tag `v…` baut über GitHub Actions beide und hängt sie an ein Release.
 
 Neue Geräteprofile in `presets/fixtures.json` sind als Beitrag willkommen. Bitte vor einem Pull Request `npm test` ausführen.
 

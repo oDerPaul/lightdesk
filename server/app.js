@@ -7,6 +7,7 @@ import { Monitor } from './monitor.js';
 import { BUTTONS, FADERS, Midi, parseMidiMap } from './midi.js';
 import { Schedule } from './schedule.js';
 import { LINEUP_MAX, SHOW_SECTIONS, SPEEDS, parseRuntime, parseSchedule, parseSettings, parseShow, parseStageLook, parseSystem, patchConflicts } from './schema.js';
+import { networks } from './network.js';
 import { ShowFiles, showName } from './shows.js';
 import { Store } from './store.js';
 
@@ -55,6 +56,7 @@ export class App {
     this.engine = new Engine({ show: this.show, settings: this.settings, runtime });
     this.output = new ArtNetOutput({ ...this.settings.artnet, enabled: artnet && this.settings.artnet.enabled });
     this.artnetAllowed = artnet;
+    this.networks = networks();
 
     this.schedule = new Schedule(system.schedule, runtime);
     this.saveSystem();
@@ -153,14 +155,14 @@ export class App {
     const now = this.wallClock();
     const { phase, closed, end, nextStart, warning } = this.plan;
     return { t: 'state', ...this.engine.state(), plan: { phase, closed, nextStart, warning, remaining: end && end - now, extend: this.schedule.config.extendMinutes }, audio: this.audio && { name: this.audio.name, client: this.audio.client.id },
-      artnet: { enabled: this.output.config.enabled, error: this.output.error } };
+      artnet: { enabled: this.output.config.enabled, error: this.output.problem } };
   }
 
   configMessage() {
     return { t: 'config', rev: this.rev, show: this.show, settings: this.settings, schedule: this.schedule.config,
       midi: { available: this.midi.available, ports: this.midi.ports, learning: this.midi.learning && { action: this.midi.learning.action, target: this.midi.learning.target }, ...this.midi.config },
       conflicts: patchConflicts(this.show),
-      canUndo: this.undo.length > 0, presets: this.listPresets(), shows: this.files.list(), backups: this.files.backups(), activeShow: this.activeShow, dirty: this.dirty, secretType: this.gate.auth.type, hasAccessKey: Boolean(this.accessGate.auth) };
+      canUndo: this.undo.length > 0, presets: this.listPresets(), shows: this.files.list(), backups: this.files.backups(), activeShow: this.activeShow, dirty: this.dirty, secretType: this.gate.auth.type, hasAccessKey: Boolean(this.accessGate.auth), networks: this.networks };
   }
 
   systemMessage() {
@@ -261,7 +263,13 @@ export class App {
     }
     this.system = this.monitor.read();
     this.broadcast(this.systemMessage());
-    if (this.output.error !== this.lastOutputError) { this.lastOutputError = this.output.error; this.stateChanged(); }
+    const nets = networks();
+    if (JSON.stringify(nets) !== JSON.stringify(this.networks)) {
+      this.networks = nets;
+      this.output.refresh();
+      this.broadcast(this.configMessage());
+    }
+    if (this.output.problem !== this.lastProblem) { this.lastProblem = this.output.problem; this.stateChanged(); }
   }
 
   stopLearning(client) {

@@ -1,12 +1,18 @@
-name: Portables Paket
+name: Programme bauen
 on:
   push:
     tags: ['v*']
+  workflow_dispatch: # Probelauf ohne Release
 permissions:
-  contents: write
+  contents: read
 jobs:
-  package:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, target: --win, file: LightDesk-Portable.exe }
+          - { os: ubuntu-latest, target: --linux, file: LightDesk-x86_64.AppImage }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,12 +20,31 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test
-      - run: npm prune --omit=dev && npm run portable
-      - run: |
-          mkdir LightDesk
-          cp -r LICENSE README.md package.json package-lock.json start.bat start.sh node_modules presets public runtime scripts server shared tools LightDesk/
-          zip -qr "LightDesk-${GITHUB_REF_NAME}-portable.zip" LightDesk
-      # Tags with a hyphen (v1.0.0-pre.1) become pre-releases.
-      - run: gh release create "$GITHUB_REF_NAME" LightDesk-*-portable.zip --title "LightDesk ${GITHUB_REF_NAME#v}" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+      - run: npm run build -- ${{ matrix.target }}
+      - name: Fertiges Programm starten und prüfen
+        shell: bash
+        run: |
+          mkdir stick && cp "dist/${{ matrix.file }}" stick/
+          ${{ runner.os == 'Linux' && 'chmod +x stick/*; xvfb-run -a' || '' }} node tools/smoke-test.js "stick/${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: cd files && sha256sum LightDesk-* > SHA256SUMS.txt
+      # Tags with a hyphen (v1.0.0-pre.2) become pre-releases.
+      - run: gh release create "$GITHUB_REF_NAME" files/* --title "LightDesk ${GITHUB_REF_NAME#v}" --generate-notes ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

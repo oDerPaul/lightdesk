@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # LightDesk im Vollbild öffnen und dem Browser den Audio-Eingang erlauben.
-# Aufruf: ./kiosk.sh http://192.168.1.10:8090
+# Aufruf: ./kiosk.sh http://192.168.200.10:8090
 set -u
 url="${1:-http://localhost:8090}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"

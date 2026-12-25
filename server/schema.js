@@ -238,11 +238,11 @@ export const SHOW_SECTIONS = ['name', 'room', 'limits', 'profiles', 'groups', 'f
 export function parseSettings(v = {}) {
   const a = v.artnet ?? {}; const m = v.motion ?? {}; const c = v.calm ?? {}; const au = v.audio ?? {};
   const targets = arr(a.targets, 'Art-Net-Ziele', 16).map((t) => String(t).trim()).filter(Boolean);
-  for (const t of targets) if (!net.isIPv4(t)) fail('Art-Net', `"${t}" ist keine IPv4-Adresse`);
+  for (const t of targets) if (t !== 'auto' && !net.isIPv4(t)) fail('Art-Net', `"${t}" ist keine IPv4-Adresse`);
   const bindIp = text(a.bindIp, '');
   if (bindIp && !net.isIPv4(bindIp)) fail('Art-Net', `Netzwerkkarte: "${bindIp}" ist keine IPv4-Adresse`);
   return {
-    artnet: { enabled: bool(a.enabled, true), targets: targets.length ? targets : ['255.255.255.255'],
+    artnet: { enabled: bool(a.enabled, true), targets: targets.length ? targets : ['auto'],
       port: int(a.port, 6454, 1, 65535), bindIp },
     motion: { smoothingMs: int(m.smoothingMs, 350, 100, 2000), maxSpeed: num(m.maxSpeed, 0.6, 0.05, 2) },
     wheels: { holdBeats: int(v.wheels?.holdBeats, 32, 8, 256) },

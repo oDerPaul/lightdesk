@@ -10,6 +10,7 @@ import WebSocket from 'ws';
 import { App } from '../server/app.js';
 import { buildArtDmx } from '../server/artnet.js';
 import { Gatekeeper, assertSecret, defaultAuth } from '../server/auth.js';
+import { broadcastOf, networks, resolveOutput } from '../server/network.js';
 import { createServer } from '../server/http.js';
 import { parseSettings, parseShow, patchConflicts } from '../server/schema.js';
 import { Store } from '../server/store.js';
@@ -273,4 +274,14 @@ test('alles liegt unter data/, ein kopierter Ordner läuft weiter', async (t) =>
   const copy = tmp(); fs.cpSync(dir, copy, { recursive: true });
   const b = await start(t, copy); const s2 = await station(b.port);
   assert.equal((await s2.login('14789')).ok, true); assert.equal(b.app.activeShow, 'Privatparty'); assert.equal(b.app.dirty, false); assert.equal(b.app.lineup, 'DJ X');
+});
+
+test('Netzwerkkarte: Broadcast aus der Subnetzmaske, fehlende Karte legt die Ausgabe nicht lahm', () => {
+  assert.equal(broadcastOf('192.168.200.10', '255.255.255.0'), '192.168.200.255'); assert.equal(broadcastOf('2.0.0.10', '255.0.0.0'), '2.255.255.255'); assert.equal(broadcastOf('10.1.5.9', '255.255.252.0'), '10.1.7.255');
+  const nets = networks({ lo: [{ family: 'IPv4', internal: true, address: '127.0.0.1', netmask: '255.0.0.0' }], Licht: [{ family: 'IPv4', internal: false, address: '192.168.200.10', netmask: '255.255.255.0' }, { family: 'IPv6', internal: false, address: 'fe80::1', netmask: '' }] });
+  assert.equal(nets.length, 1);
+  assert.deepEqual(resolveOutput({ targets: ['auto'], bindIp: '192.168.200.10' }, nets), { bindIp: '192.168.200.10', targets: ['192.168.200.255'], warning: null });
+  assert.equal(resolveOutput({ targets: ['auto'], bindIp: '' }, nets).targets[0], '255.255.255.255');
+  const moved = resolveOutput({ targets: ['192.168.200.20'], bindIp: '10.0.0.5' }, nets); assert.equal(moved.bindIp, ''); assert.deepEqual(moved.targets, ['192.168.200.20']); assert.match(moved.warning, /10\.0\.0\.5/);
+  assert.deepEqual(parseSettings().artnet.targets, ['auto']);
 });

@@ -1,0 +1,29 @@
+appId: io.github.lightdesk
+productName: LightDesk
+copyright: MIT License
+directories:
+  output: dist
+files:
+  - desktop/**
+  - server/**
+  - shared/**
+  - public/**
+  - presets/**
+  - build/icon.png
+  - LICENSE
+asar: false
+npmRebuild: false # the MIDI module ships prebuilt binaries
+publish: null
+afterPack: desktop/after-pack.cjs
+toolsets:
+  appimage: 1.0.3 # static runtime, works without libfuse2
+win:
+  target: [{ target: portable, arch: x64 }]
+portable:
+  artifactName: LightDesk-Portable.exe
+linux:
+  target: [{ target: AppImage, arch: x64 }]
+  category: AudioVideo
+  executableName: lightdesk
+appImage:
+  artifactName: LightDesk-x86_64.AppImage

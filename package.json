@@ -1,13 +1,14 @@
 {
   "name": "lightdesk",
-  "version": "1.0.0-pre.1",
+  "version": "1.0.0-pre.2",
   "description": "Open-source, music-driven club & show lighting control (Art-Net, touch UI, Windows & Linux)",
   "type": "module",
-  "main": "server/index.js",
+  "main": "desktop/main.js",
   "scripts": {
     "start": "node server/index.js",
+    "desktop": "electron .",
+    "build": "electron-builder",
     "test": "node --test \"tests/*.test.js\"",
-    "portable": "node tools/portable.js",
     "reset-pin": "node tools/reset-pin.js",
     "audio-helper": "node tools/audio-helper.js"
   },
@@ -29,5 +30,10 @@
   },
   "optionalDependencies": {
     "@julusian/midi": "^3.9.0"
-  }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "LightDesk contributors"
 }

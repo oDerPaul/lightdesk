@@ -67,7 +67,7 @@ export function connect() {
         if (access.status === 'key' && known && !m.wrong && !rejected) { send({ t: 'access', token: known }); return; }
         break;
       }
-      case 'config': Object.assign(S, { show: m.show, settings: m.settings, schedule: m.schedule, midi: m.midi, rev: m.rev, conflicts: m.conflicts, canUndo: m.canUndo, presets: m.presets, shows: m.shows, backups: m.backups, activeShow: m.activeShow, dirty: m.dirty, secretType: m.secretType, hasAccessKey: m.hasAccessKey }); break;
+      case 'config': Object.assign(S, { show: m.show, settings: m.settings, schedule: m.schedule, midi: m.midi, rev: m.rev, conflicts: m.conflicts, canUndo: m.canUndo, presets: m.presets, shows: m.shows, backups: m.backups, activeShow: m.activeShow, dirty: m.dirty, secretType: m.secretType, hasAccessKey: m.hasAccessKey, networks: m.networks }); break;
       case 'state': S.state = m; S.stateAt = performance.now(); break;
       case 'live': S.live = m; break;
       case 'sys': S.sys = m; S.sysAt = performance.now(); break;

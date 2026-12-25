@@ -16,7 +16,7 @@ export function statusBar(el, { isEditing }) {
   const lock = h('button', { class: 'btn', onclick: () => (S.edit ? send({ t: 'lock' }) : unlock()) });
   el.replaceChildren(
     h('div', { class: 'bpm-box' }, bpm, h('div', { class: 'bpm-side' }, h('span', { class: 'dots' }, dots), source)),
-    phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, full, lock);
+    phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, window.lightdesk ? null : full, lock);
 
   const update = () => {
     const s = S.state;

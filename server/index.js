@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App } from './app.js';
@@ -22,22 +21,27 @@ async function shutdown(code) {
 }
 
 server.on('error', async (e) => {
-  console.error(e.code === 'EADDRINUSE'
-    ? `Port ${port} ist belegt. Läuft LightDesk schon? Anderer Port: Umgebungsvariable LIGHTDESK_PORT setzen.` : e);
+  const text = e.code === 'EADDRINUSE' ? `Port ${port} ist belegt. Läuft LightDesk schon? Anderer Port: Umgebungsvariable LIGHTDESK_PORT setzen.` : e.message;
+  console.error(text);
+  process.send?.({ error: text });
   await shutdown(2); // 2 = configuration problem, start scripts do not retry
 });
 server.listen(port, host, () => {
   const scheme = secure ? 'https' : 'http';
+  process.send?.({ ready: `${scheme}://localhost:${port}` });
   console.log('\n  LightDesk läuft.\n');
   console.log(`  Dieser PC:  ${scheme}://localhost:${port}`);
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const a of list) if (a.family === 'IPv4' && !a.internal) console.log(`  Im LAN:     ${scheme}://${a.address}:${port}   (${name})`);
-  }
-  console.log(`\n  Art-Net an: ${app.output.config.enabled ? app.settings.artnet.targets.join(', ') : 'aus'}`);
+  for (const n of app.networks) console.log(`  Im LAN:     ${scheme}://${n.address}:${port}   (${n.name})`);
+  console.log(`\n  Art-Net an: ${app.output.config.enabled ? app.output.route.targets.join(', ') : 'aus'}`);
   if (app.gate.auth.isDefault) console.log('  Edit-PIN:   1234  (bitte unter Bearbeiten > System ändern)');
   console.log('');
 });
 
+// Started by the desktop app: stop on request, or when the app is gone.
+if (process.send) {
+  process.on('message', (m) => { if (m === 'shutdown') shutdown(0); });
+  process.on('disconnect', () => shutdown(0));
+}
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 process.on('SIGHUP', () => shutdown(0));

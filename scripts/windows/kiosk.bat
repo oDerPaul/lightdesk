@@ -1,6 +1,6 @@
 @echo off
 rem LightDesk im Vollbild oeffnen und dem Browser den Audio-Eingang erlauben.
-rem Aufruf: kiosk.bat http://192.168.1.10:8090
+rem Aufruf: kiosk.bat http://192.168.200.10:8090
 setlocal
 set "URL=%~1"
 if "%URL%"=="" set "URL=http://localhost:8090"

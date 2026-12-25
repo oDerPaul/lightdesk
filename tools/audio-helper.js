@@ -2,7 +2,7 @@
  * Optional audio helper for PCs that should analyse music without a browser.
  * Reads mono 16-bit PCM from ffmpeg (or stdin) and reports to the master.
  *
- *   node tools/audio-helper.js --url ws://192.168.1.10:8090/ws --device "Line (USB Audio)"
+ *   node tools/audio-helper.js --url ws://192.168.200.10:8090/ws --device "Line (USB Audio)"
  *   arecord -f S16_LE -c1 -r44100 -t raw | node tools/audio-helper.js --stdin --url ws://localhost:8090/ws
  */
 import { spawn } from 'node:child_process';

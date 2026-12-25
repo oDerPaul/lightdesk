@@ -18,7 +18,7 @@ export function createServer({ app, root, tlsDir }) {
     if (url === '/api/health') {
       res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-store' });
       res.end(JSON.stringify({ ok: true, frames: app.loop.stats.frames, lateFrames: app.loop.stats.late, artnetPackets: app.output.frames,
-        artnetError: app.output.error, stations: app.clients.size }));
+        artnetError: app.output.problem, stations: app.clients.size }));
       return;
     }
     if (url === '/' || url === '/mobile' || url === '/mobile/') url = '/index.html';

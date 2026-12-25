@@ -39,29 +39,40 @@ function midi() {
 
 function mobile() {
   const m = S.settings.mobile; let key = '';
-  return h('div', {}, h('p', {}, 'Adresse für Handy und Tablet: ', h('strong', {}, `${location.protocol}//${['localhost', '127.0.0.1'].includes(location.hostname) ? 'IP-des-Lichtrechners' : location.hostname}:${location.port}/mobile`)),
+  return h('div', {}, h('p', {}, 'Adresse für Handy und Tablet, je nach Netz:'), h('table', {}, S.networks.map((n) => h('tr', {}, h('td', {}, h('strong', {}, `${location.protocol}//${n.address}:${location.port}/mobile`)), h('td', { class: 'quiet' }, n.name)))),
     m.deskIps.length || S.hasAccessKey ? null : h('p', { class: 'warnbox' }, 'Noch ungeschützt: Jedes Gerät im selben Netz kann die normale DJ-Oberfläche öffnen. Bitte unten feste Stationen eintragen oder einen Zugangscode setzen, bevor Gäste ins WLAN kommen.'),
     form(check('Mobilgeräte freigeben', m.enabled, (enabled) => set('mobile', { enabled })), check('Bereich: Programme, Farben, Specials', m.dj, (dj) => set('mobile', { dj })), check('Bereich: Szenen und Bühne', m.cues, (cues) => set('mobile', { cues })), check('Bearbeiten mit PIN erlauben', m.allowEdit, (allowEdit) => set('mobile', { allowEdit }))),
     h('h3', {}, 'Feste Stationen'), h('p', { class: 'note' }, 'IP-Adressen, die die volle Oberfläche bekommen, etwa der DJ-PC. Ist mindestens eine eingetragen, gilt jedes andere Gerät als Mobilgerät. Der Lichtrechner selbst hat immer Zugriff.'),
-    form(text('IP-Adressen, mit Komma getrennt', m.deskIps.join(', '), (v) => set('mobile', { deskIps: v.split(/[\s,;]+/).filter(Boolean) }), { maxLength: 500, placeholder: '192.168.1.20' })),
+    form(text('IP-Adressen, mit Komma getrennt', m.deskIps.join(', '), (v) => set('mobile', { deskIps: v.split(/[\s,;]+/).filter(Boolean) }), { maxLength: 500, placeholder: 'z. B. 192.168.200.11' })),
     h('h3', {}, 'Zugangscode'), h('p', { class: 'note' }, S.hasAccessKey ? 'Ein Code ist gesetzt. Neue Geräte müssen ihn einmal eingeben. Ein neuer Code meldet alle ab.' : 'Kein Code gesetzt.'),
     form(text('Neuer Code (4 bis 8 Ziffern)', '', (v) => { key = v; }, { inputMode: 'numeric', maxLength: 8 })), h('div', { class: 'buttons' }, btn('Code setzen', async () => { if (await edit('accessKey', { secret: key })) notice('Zugangscode gesetzt'); }), S.hasAccessKey ? confirmBtn('Code entfernen', () => edit('accessKey', { secret: null })) : null));
 }
 
-let kind = null; let first = null;
+/** Adapter as a dropdown, target as a choice with a free field only where one is needed. */
+function artnet({ refresh }) {
+  const a = S.settings.artnet; const card = S.networks.find((n) => n.address === a.bindIp);
+  const mode = ownTarget ? 'own' : a.targets.length === 1 && ['auto', '127.0.0.1'].includes(a.targets[0]) ? a.targets[0] : 'own';
+  const cards = [['', 'automatisch (System entscheidet)'], ...S.networks.map((n) => [n.address, `${n.address} (${n.name})`]), ...(a.bindIp && !card ? [[a.bindIp, `${a.bindIp} (hier nicht vorhanden)`]] : [])];
+  return form(check('Ausgabe aktiv', a.enabled, (enabled) => set('artnet', { enabled })), select('Netzwerkkarte', a.bindIp, cards, (bindIp) => set('artnet', { bindIp })),
+    select('Ziel', mode, [['auto', `Broadcast (${card?.broadcast ?? '255.255.255.255'})`], ['127.0.0.1', 'Dongle an diesem PC (127.0.0.1)'], ['own', 'eigene IP-Adresse …']], (v) => { ownTarget = v === 'own'; if (ownTarget) refresh(); else set('artnet', { targets: [v] }); }),
+    mode === 'own' ? text('IP des Nodes (mehrere mit Komma)', a.targets.filter((t) => t !== 'auto').join(', '), (v) => { ownTarget = false; set('artnet', { targets: v.split(/[\s,;]+/).filter(Boolean) }); }, { maxLength: 300, placeholder: 'z. B. 192.168.200.20' }) : null,
+    num('UDP-Port', a.port, (port) => set('artnet', { port }), { min: 1, max: 65535 }));
+}
+
+let kind = null; let first = null; let ownTarget = false;
 function system({ refresh }) {
-  const a = S.settings.artnet; let pin = ''; kind ??= S.secretType;
+  let pin = ''; kind ??= S.secretType;
   const save = async (type, secret) => { if (await edit('secret', { type, secret })) { notice(type === 'pin' ? 'Neue PIN gilt ab sofort' : 'Neues Muster gilt ab sofort'); first = null; refresh(); } };
-  return h('div', {}, h('h3', {}, 'Art-Net-Ausgabe'), S.state.artnet.error ? h('p', { class: 'warnbox' }, `Letzter Fehler: ${S.state.artnet.error}`) : null,
-    form(check('Ausgabe aktiv', a.enabled, (enabled) => set('artnet', { enabled })), text('Ziel-IP (mehrere mit Komma)', a.targets.join(', '), (v) => set('artnet', { targets: v.split(/[\s,;]+/).filter(Boolean) }), { maxLength: 300 }), num('UDP-Port', a.port, (port) => set('artnet', { port }), { min: 1, max: 65535 }), text('Netzwerkkarte (eigene IP, leer = automatisch)', a.bindIp, (bindIp) => set('artnet', { bindIp }))),
-    h('p', { class: 'note' }, 'Netzwerk-Node: seine IP-Adresse. USB-Dongle mit Art-Net-Software auf diesem PC: 127.0.0.1. Broadcast: 255.255.255.255 oder z. B. 192.168.1.255.'),
+  return h('div', {}, window.lightdesk ? h('div', { class: 'buttons' }, btn('Vollbild an / aus (F11)', () => window.lightdesk.toggleKiosk()), btn('LightDesk beenden', () => window.lightdesk.quit(), 'danger')) : null, h('h3', {}, 'Art-Net-Ausgabe'), S.state.artnet.error ? h('p', { class: 'warnbox' }, S.state.artnet.error) : null,
+    artnet({ refresh }),
+    h('p', { class: 'note' }, 'Am zuverlässigsten ist die feste IP des Nodes. Sie muss im selben Netz liegen wie die gewählte Karte.'),
     h('h3', {}, 'Übergänge und Mechanik'), form(num('Standard-Überblendzeit in s', S.settings.fades.default, (v) => set('fades', { default: v }), { min: 0.5, max: 15, step: 0.5 }), num('Überblendung bei Farben in s', S.settings.fades.overlay, (v) => set('fades', { overlay: v }), { min: 0, max: 15, step: 0.1 }),
       num('Heads: Dämpfung in ms', S.settings.motion.smoothingMs, (v) => set('motion', { smoothingMs: v }), { min: 100, max: 2000, step: 50 }), num('Heads: Höchsttempo (Vollbereiche pro s)', S.settings.motion.maxSpeed, (v) => set('motion', { maxSpeed: v }), { min: 0.05, max: 2, step: 0.05 }), num('Farb-/Goborad frühestens nach Beats', S.settings.wheels.holdBeats, (v) => set('wheels', { holdBeats: v }), { min: 8, max: 256, step: 8 })),
     h('h3', {}, 'Sperre'), form(num('Automatisch sperren nach Minuten', S.settings.editLockMinutes, (v) => set('editLockMinutes', v), { min: 1, max: 240 }), select('Entsperren mit', kind, [['pin', 'PIN'], ['pattern', 'Muster']], (v) => { kind = v; first = null; refresh(); })),
     kind === 'pin' ? [form(text('Neue PIN (4 bis 8 Ziffern)', '', (v) => { pin = v; }, { inputMode: 'numeric', maxLength: 8 })), h('div', { class: 'buttons' }, btn('PIN ändern', () => save('pin', pin)))]
       : h('div', { class: 'lock' }, h('p', {}, first ? 'Zur Bestätigung noch einmal zeichnen' : 'Neues Muster zeichnen (mindestens 4 Punkte)'), patternPad((c) => { if (!first) { if (c.length < 4) notice('Mindestens 4 Punkte verbinden', 'error'); else first = c; } else if (first === c) { save('pattern', c); return; } else { first = null; notice('Die Muster stimmen nicht überein', 'error'); } refresh(); })));
 }
-on('locked', () => { kind = null; first = null; });
+on('locked', () => { kind = null; first = null; ownTarget = false; });
 
 export const PAGES = [
   { id: 'music', title: 'Musik & Ruhephasen', render: music },
