@@ -126,7 +126,7 @@ export class Slave {
     this.signal.send({ t: 'audio', level: m.level, kick: m.kick, beat: m.beat });
     if (!this.calm) return;
     const now = performance.now();
-    if (m.level) { this.calm.onLevel(now, m.level); if (!this.calm.calm) this.guesser.onBass(m.level.bass); }
+    if (m.level) { this.calm.onLevel(now, m.level); if (!this.calm.calm) this.guesser.onBass(m.level.body ?? m.level.bass); }
     if (m.kick === true) { this.calm.onKick(now); this.guesser.onKick(now); }
     const calm = this.calm.update(now);
     if (!Number.isFinite(m.beat) || !this.signal.online || !this.state?.genreAuto) return;

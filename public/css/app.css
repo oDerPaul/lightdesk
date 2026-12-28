@@ -84,7 +84,8 @@ h2 { font-size: 0.95em; font-weight: 600; color: var(--dim); }
 .stage-color { padding: 6px 8px; } .stage-color .name { font-size: 0.95em; }
 
 .strip { display: grid; grid-template-columns: 5fr 4.4fr 3.2fr; gap: calc(var(--gap) * 2); min-height: 0; }
-.tempo { display: grid; grid-template-columns: 2fr 3fr; gap: var(--gap); min-height: 0; }
+.tempo { display: grid; grid-template-columns: 2fr 3fr; grid-template-rows: minmax(0, 2.2fr) minmax(44px, 1fr); gap: var(--gap); min-height: 0; }
+.gain-control { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, 20%); gap: var(--gap); min-height: 44px; } .gain-meter { position: absolute; inset: auto 0 0; display: grid; gap: 1px; pointer-events: none; } .gain-meter i { height: 4px; background: var(--calm); transform: scaleX(0); transform-origin: left; } .gain-meter i + i { background: #8b93a0; }
 .tap { align-items: center; background: var(--tile-hi); } .tap .name { font-size: 2em; } .tap:active { background: var(--lit) !important; color: var(--on-lit); }
 .tempo-keys { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: var(--gap); } .tempo-keys .btn { padding: 0 6px; font-weight: 650; }
 .target-box { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 0.9em; color: var(--dim); } 

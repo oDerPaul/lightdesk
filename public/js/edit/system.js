@@ -4,6 +4,7 @@ import { patternPad } from '../lock.js';
 import { nodeForm } from '../role.js';
 import { POOL } from '/shared/colors.js';
 import { S, edit, editWhole, on } from '../store.js';
+import { gainControl } from '../dj.js';
 import { btn, check, color, confirmBtn, form, num, range, select, text } from './form.js';
 
 const set = (group, v) => editWhole('settings', (now) => ({ ...now, [group]: typeof v === 'object' ? { ...now[group], ...v } : v }));
@@ -16,10 +17,12 @@ function music({ refresh }) {
   const level = meter('Pegel'); const heard = h('span', { class: 'quiet' }); level.append(heard);
   const db = () => (audio.running && audio.level ? 20 * Math.log10(Math.max(audio.level.rms, 1e-6)) : -Infinity);
   const bass = meter('Bass'); const energy = meter('Energie');
-  const box = h('div', { class: 'form' }, bass, energy);
+  const gain = gainControl(); gain.refresh();
+  const box = h('div', {}, h('div', { class: 'form' }, bass, energy), gain, h('p', { class: 'note' }, 'Auto gleicht laute und leise DJs selbst aus. Wer den Regler bewegt, stellt von Hand nach. Beides geht auch in der gesperrten DJ-Ansicht.'));
   box.live = () => {
     const v = db(); level.bar.style.transform = `scaleX(${Math.min(1, Math.max(0, (v + 60) / 60))})`;
-    heard.textContent = !audio.running ? 'Analyse läuft hier nicht' : v > -60 ? `Signal kommt an (${Math.round(v)} dB)` : 'Kein Signal';
+    gain.live();
+    heard.textContent = audio.running && audio.level?.clip > 0.001 ? `Übersteuert (${Math.round(v)} dB): am Mischpult oder Interface leiser stellen` : !audio.running ? 'Analyse läuft hier nicht' : v > -60 ? `Signal kommt an (${Math.round(v)} dB)` : 'Kein Signal';
     bass.bar.style.transform = `scaleX(${S.live?.b ?? 0})`; energy.bar.style.transform = `scaleX(${S.live?.e ?? 0})`; };
   if (!found.length && audioPossible()) devices().then((d) => { if (d.length) { found = d; refresh(); } });
   const source = S.state.audio;
@@ -31,7 +34,7 @@ function music({ refresh }) {
     form(select('Gerät', audio.deviceId, [['', 'Standardgerät'], ...(desktopPossible() ? [[DESKTOP, 'Desktop-Audio (was dieser PC abspielt)']] : []), ...found.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => [d.deviceId, d.label || `Eingang ${i + 1}`])], async (deviceId) => { await startAudio({ deviceId }); found = await devices(); refresh(); }), level),
     audio.deviceId === DESKTOP && !window.lightdesk ? h('p', { class: 'note' }, 'Im Browser im Auswahlfenster den ganzen Bildschirm wählen und „Audio teilen“ einschalten. Unter Linux geben Browser keinen Desktop-Ton frei, dort das LightDesk-Programm verwenden.') : null,
     h('div', { class: 'buttons' }, audio.running ? btn('Analyse hier beenden', stopAudio) : btn('Musik an diesem PC analysieren', async () => { await startAudio(); found = await devices(); refresh(); }, 'accent', { disabled: !audioPossible() })), box,
-    h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v })), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Bewegungstempo in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v })),
+    h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v }), { max: 50 }), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Bewegungstempo in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v })),
       select('Lichtbild in Ruhe', c.style, [['spots', 'Grundlicht und einzelne weiße Beams'], ['breathe', 'alle Lampen atmen langsam']], (style) => set('calm', { style })),
       c.style === 'spots' ? [color('Farbe des Grundlichts', c.color, (v) => set('calm', { color: v })), range('Helligkeit des Grundlichts', c.washLevel, (v) => set('calm', { washLevel: v })), num('Weiße Beams', c.beams, (v) => set('calm', { beams: v }), { min: 0, max: 12 }),
         num('Lange Pause ab s', c.breakSeconds, (v) => set('calm', { breakSeconds: v }), { min: 5, max: 600 }), num('Beams in langer Pause (beim DJ)', c.breakBeams, (v) => set('calm', { breakBeams: v }), { min: 0, max: 12 })] : null,

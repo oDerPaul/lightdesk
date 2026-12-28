@@ -1,9 +1,11 @@
-import { emit, on, send } from './store.js';
+import { S, emit, on, send } from './store.js';
 
 /** Audio analysis on this station: line-in → AudioWorklet → beats and levels to the master. */
 const KEY = 'lightdesk.audio';
 export const audio = { running: false, wanted: false, deviceId: '', level: null, error: '' };
-let ctx; let stream; let retry;
+let ctx; let stream; let retry; let node;
+/** The gain is set at the master and applied here, where the sound comes in. */
+const tune = () => { if (S.state) node?.port.postMessage({ auto: S.state.audioAuto, db: S.state.audioGain }); };
 /** Pseudo device: whatever this PC is playing. */
 export const DESKTOP = 'desktop';
 const RAW = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
@@ -32,7 +34,7 @@ function cleanup() {
   clearTimeout(retry);
   stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   ctx?.close().catch(() => {});
-  ctx = null; stream = null; audio.running = false; audio.level = null;
+  ctx = null; stream = null; node = null; audio.running = false; audio.level = null;
 }
 
 export async function startAudio({ deviceId = audio.deviceId } = {}) {
@@ -45,12 +47,13 @@ export async function startAudio({ deviceId = audio.deviceId } = {}) {
     stream = desktop ? await desktopStream() : await navigator.mediaDevices.getUserMedia({ audio: { ...(deviceId && { deviceId: { exact: deviceId } }), ...RAW } });
     ctx = new AudioContext({ latencyHint: 'interactive' });
     await ctx.audioWorklet.addModule('/js/beat-worklet.js');
-    const node = new AudioWorkletNode(ctx, 'beat-detector', { numberOfOutputs: 1, channelCount: 2, channelCountMode: 'max' });
+    node = new AudioWorkletNode(ctx, 'beat-detector', { numberOfOutputs: 1, channelCount: 2, channelCountMode: 'max' });
     node.port.onmessage = ({ data: e }) => {
       if (e.type === 'beat') send({ t: 'audio', beat: e.bpm });
       else if (e.type === 'kick') send({ t: 'audio', kick: true });
-      else { audio.level = e; send({ t: 'audio', level: { bass: e.bass, energy: e.energy, silent: e.silent } }); emit('audioLevel', e); }
+      else { audio.level = e; send({ t: 'audio', level: { bass: e.bass, energy: e.energy, body: e.body, gain: e.gain, silent: e.silent } }); emit('audioLevel', e); }
     };
+    tune();
     ctx.createMediaStreamSource(stream).connect(node).connect(ctx.destination); // node outputs silence
     if (ctx.state === 'suspended') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))]);
     const track = stream.getAudioTracks()[0];
@@ -73,6 +76,8 @@ const canRestart = () => audio.deviceId !== DESKTOP || Boolean(window.lightdesk)
 function again() { clearTimeout(retry); if (audio.wanted && canRestart()) retry = setTimeout(() => startAudio(), 5000); }
 
 export function stopAudio() { audio.wanted = false; remember(); cleanup(); send({ t: 'audioStop' }); emit('audio'); }
+
+on('state', tune);
 
 /** A desk is connected. A slave starts even without its master, to be in step the moment it is back. */
 on('station', () => {

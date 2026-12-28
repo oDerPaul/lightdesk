@@ -10,9 +10,9 @@ export function num(label, value, set, { min, max, step = 1, empty } = {}) {
 export const select = (label, value, options, set) => field(label, h('select', { onchange: (e) => set(options[e.target.selectedIndex][0]) }, options.map(([v, l]) => h('option', { selected: v === value }, l))));
 export const check = (label, value, set) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: value, onchange: (e) => set(e.target.checked) }), h('span', {}, label));
 export const color = (label, value, set) => field(label, h('input', { type: 'color', value, onchange: (e) => set(e.target.value) }));
-export function range(label, value, set, { live } = {}) { // 0..1
+export function range(label, value, set, { live, max = 100 } = {}) { // 0..1
   const cap = h('span', {}, `${label}: ${pct(value)}`);
-  return h('label', { class: 'field' }, cap, h('input', { type: 'range', min: 0, max: 100, value: Math.round(value * 100), 'aria-label': label,
+  return h('label', { class: 'field' }, cap, h('input', { type: 'range', min: 0, max, value: Math.round(value * 100), 'aria-label': label,
     oninput: (e) => { cap.textContent = `${label}: ${e.target.value} %`; live?.(e.target.value / 100); }, onchange: (e) => set(e.target.value / 100) }));
 }
 export const colorList = (label, list, set) => h('div', { class: 'field span' }, h('span', {}, label), h('div', { class: 'colors' },

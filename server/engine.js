@@ -1,6 +1,7 @@
 import { BeatClock } from './clock.js';
 import { CalmDetector } from './calm.js';
 import { POOL } from '../shared/colors.js';
+import { GAIN_MAX, TARGET } from '../shared/beat-detector.js';
 import { restValue, speedValue, valueIn } from '../shared/ranges.js';
 import { GenreGuesser, foldTempo } from './genre.js';
 import { calmLevel, colorAt, emitters, hash, headPosition, layout, lerp, lightLevel, rgb } from './effects.js';
@@ -70,6 +71,7 @@ export class Engine {
     this.clock = new BeatClock(runtime.bpm);
     this.clock.speed = runtime.speed;
     this.autoMix = runtime.autoMix; this.autoSync = runtime.autoSync; this.master = runtime.master;
+    this.audioAuto = runtime.audioAuto; this.audioGain = runtime.audioGain; // used by the station that analyses the music
     this.pool = runtime.pool;
     this.genreId = runtime.genre; this.genreAuto = runtime.genreAuto; this.guesser = new GenreGuesser(); this.remoteGenre = false;
     this.peak = null; this.peakMix = 0; // {since, endsAt}
@@ -450,9 +452,17 @@ export class Engine {
     if (Math.round(this.clock.bpm * 10) !== before) this.onChange();
   }
   audioKick() { this.calmDetector.onKick(this.now()); this.guesser.onKick(this.now()); }
-  audioLevel(level) { this.calmDetector.onLevel(this.now(), level); if (!this.calmActive) this.guesser.onBass(level.bass); }
+  audioLevel(level) { this.calmDetector.onLevel(this.now(), level); if (!this.calmActive) this.guesser.onBass(level.body ?? level.bass); this.body = level.body ?? level.bass; }
   /** The slave analyses its own music and names the style itself. */
   audioGenre(id) { if (this.genreAuto && !this.closed && id !== this.genreId) this.setGenre(id, true); }
+  /** A hand on the gain ends the automatic, like tapping ends the tempo sync. */
+  setAudioGain(v) { this.audioGain = clamp(v, -GAIN_MAX, GAIN_MAX); this.audioAuto = false; this.onChange(); }
+  /** Switching the automatic off keeps the gain it has just found. */
+  setAudioAuto(on) {
+    if (!on && this.audioAuto && this.calmDetector.gain !== null) this.audioGain = clamp(Math.round(this.calmDetector.gain), -GAIN_MAX, GAIN_MAX);
+    this.audioAuto = on;
+    this.onChange();
+  }
   audioGone() { this.calmDetector.drop(); this.onChange(); }
 
   // ---- calibration (edit mode only) ---------------------------------------
@@ -545,8 +555,8 @@ export class Engine {
     }
     if (this.calmMix === 0) { const d = fx - this.stageMotionPos; this.stageMotionPos += (d - Math.round(d)) * Math.min(1, dt * 2); }
     if (!calm) this.colorPos = fx;
-    const e = signal === 'ok' ? this.calmDetector.energy : 1;
-    this.energy += (e - this.energy) * Math.min(1, dt * 2);
+    const e = signal === 'ok' ? Math.min(1, this.calmDetector.energy / TARGET) : 1;
+    this.energy += (e - this.energy) * Math.min(1, dt * (e > this.energy ? 6 : 0.7)); // from beat to beat it stays up, only quieter music lowers it
 
     if (Math.floor(this.clock.pos) !== beatBefore) {
       this.onBeatTick();
@@ -576,7 +586,7 @@ export class Engine {
       if (!this.layerFade[k].from) this.#fadeLayer(k, 400);
     }
     const { accent } = this.genre; // strong bass: a short accent every 32 beats
-    if (accent.on === 'bass' && this.signal === 'ok' && this.calmDetector.bass > 0.7 && this.clock.pos - this.accentPos >= 32) this.#accent(1, accent);
+    if (accent.on === 'bass' && this.signal === 'ok' && this.body > 0.7 && this.clock.pos - this.accentPos >= 32) this.#accent(1, accent);
   }
 
   #guess(now, calm, signal) {
@@ -924,7 +934,7 @@ export class Engine {
   // ---- views ----------------------------------------------------------------
 
   runtime() {
-    return { pool: this.pool, genre: this.genreId, genreAuto: this.genreAuto, mood: this.mood, stageMaster: this.stageMaster, stageMode: this.stageMode, stageLook: this.stageLook, cue: this.cue, program: this.programId, headProgram: this.headProgramId, held: this.held, washMaster: this.layerMaster.wash, headMaster: this.layerMaster.heads, autoMix: this.autoMix, autoSync: this.autoSync, master: this.master,
+    return { pool: this.pool, genre: this.genreId, genreAuto: this.genreAuto, mood: this.mood, stageMaster: this.stageMaster, stageMode: this.stageMode, stageLook: this.stageLook, cue: this.cue, program: this.programId, headProgram: this.headProgramId, held: this.held, washMaster: this.layerMaster.wash, headMaster: this.layerMaster.heads, autoMix: this.autoMix, autoSync: this.autoSync, audioAuto: this.audioAuto, audioGain: this.audioGain, master: this.master,
       bpm: Math.round(this.clock.bpm * 10) / 10, speed: this.clock.speed, tempoSource: this.tempoSource };
   }
 

@@ -1,6 +1,8 @@
 /**
  * Breakdown detection. "Active" means: bass is present AND real kicks were heard
- * recently. When that stops for `holdSeconds` the show goes calm; it wakes up
+ * recently. The bass arrives normalised by the automatic gain, so the threshold follows
+ * the music of the last seconds; kicks are recognised by their attack, never by loudness.
+ * An overdriven input therefore cannot pass for a breakdown. When that stops for `holdSeconds` the show goes calm; it wakes up
  * again after `resumeBeats` real kicks.
  *
  * A dead audio line must not freeze the show for the rest of the night, so
@@ -16,6 +18,7 @@ export class CalmDetector {
     this.lastSound = -Infinity;
     this.bass = 0;
     this.energy = 0;
+    this.gain = null; // dB, as reported by the analysing station
     this.kicks = [];
     this.configure(config, signalLossSeconds);
   }
@@ -26,7 +29,7 @@ export class CalmDetector {
   }
 
   /** @param {{bass:number, energy:number, silent:boolean}} level relative levels, 0..1 */
-  onLevel(now, { bass, energy, silent }) {
+  onLevel(now, { bass, energy, silent, gain = null }) {
     if (now - this.lastLevel > 3000) { // source (re)appeared: give it a full window
       this.lastActive = now;
       this.lastSound = now;
@@ -34,6 +37,7 @@ export class CalmDetector {
     this.lastLevel = now;
     this.bass = bass;
     this.energy = energy;
+    this.gain = gain;
     if (!silent) this.lastSound = now;
     if (bass >= this.config.bassThreshold && now - this.lastKick < 1500) this.lastActive = now;
   }
@@ -43,7 +47,7 @@ export class CalmDetector {
     this.kicks.push(now);
   }
 
-  drop() { this.lastLevel = -Infinity; this.lastSound = -Infinity; this.energy = 0; this.bass = 0; }
+  drop() { this.lastLevel = -Infinity; this.lastSound = -Infinity; this.energy = 0; this.bass = 0; this.gain = null; }
 
   /** 'off' = no source, 'lost' = source connected but dead silent, 'ok' = music. */
   signal(now) {

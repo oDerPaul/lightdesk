@@ -2,6 +2,7 @@ import net from 'node:net';
 import { CATEGORIES, PER_CATEGORY, POOL, POOL_DEFAULT } from '../shared/colors.js';
 import { parseNode } from './node.js';
 import { DEFAULT_GENRES } from '../shared/genres.js';
+import { GAIN_MAX } from '../shared/beat-detector.js';
 import { RANGE_TYPES } from '../shared/ranges.js';
 import { defaultAuth, parseAuth } from './auth.js';
 
@@ -281,7 +282,8 @@ export function parseSettings(v = {}) {
     accents: bool(v.accents, true),
     wheels: { holdBeats: int(v.wheels?.holdBeats, 32, 8, 256) },
     calm: { enabled: bool(c.enabled, true), holdSeconds: num(c.holdSeconds, 4, 1, 30),
-      bassThreshold: num(c.bassThreshold, 0.3, 0.05, 0.95), resumeBeats: int(c.resumeBeats, 2, 1, 16),
+      bassThreshold: c.bassThreshold > 0.5 ? 0.3 : num(c.bassThreshold, 0.3, 0.05, 0.5), // higher values come from the time when the bars were always full
+      resumeBeats: int(c.resumeBeats, 2, 1, 16),
       motionSpeed: num(c.motionSpeed, 0.12, 0, 1), level: num(c.level, 0.55, 0.05, 1),
       style: oneOf(c.style, ['spots', 'breathe'], 'spots'), color: hex(c.color, '#ff1020'), washLevel: num(c.washLevel, 0.18, 0, 1), beams: int(c.beams, 2, 0, 12),
       breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(c.breakBeams, 1, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
@@ -333,7 +335,7 @@ export function parsePool(v) {
 
 export function parseRuntime(v = {}) {
   return { pool: parsePool(v.pool), genre: typeof v.genre === 'string' ? v.genre : null, genreAuto: bool(v.genreAuto), program: typeof v.program === 'string' ? v.program : null, headProgram: typeof v.headProgram === 'string' ? v.headProgram : null,
-    held: { wash: bool(v.held?.wash), heads: bool(v.held?.heads) }, washMaster: num(v.washMaster, 1, 0, 1), headMaster: num(v.headMaster, 1, 0, 1), autoMix: bool(v.autoMix), autoSync: bool(v.autoSync, true),
+    held: { wash: bool(v.held?.wash), heads: bool(v.held?.heads) }, washMaster: num(v.washMaster, 1, 0, 1), headMaster: num(v.headMaster, 1, 0, 1), autoMix: bool(v.autoMix), autoSync: bool(v.autoSync, true), audioAuto: bool(v.audioAuto, true), audioGain: num(v.audioGain, 0, -GAIN_MAX, GAIN_MAX),
     master: num(v.master, 1, 0, 1), bpm: num(v.bpm, 124, 40, 240), speed: oneOf(v.speed, SPEEDS, 1), tempoSource: oneOf(v.tempoSource, ['audio', 'tap', 'manual'], 'manual'),
     stageMaster: num(v.stageMaster, 1, 0, 1), stageMode: oneOf(v.stageMode, ['follow', 'manual'], 'follow'), stageLook: parseStageLook(v.stageLook),
     mood: typeof v.mood === 'string' ? v.mood : null, cue: typeof v.cue === 'string' ? v.cue : null, closed: bool(v.closed), openUntil: num(v.openUntil, 0, 0, Number.MAX_SAFE_INTEGER), closedUntil: num(v.closedUntil, 0, 0, Number.MAX_SAFE_INTEGER) };

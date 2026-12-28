@@ -1,7 +1,7 @@
 import { BeatDetector } from '/shared/beat-detector.js';
 
 registerProcessor('beat-detector', class extends AudioWorkletProcessor {
-  constructor() { super(); this.detector = new BeatDetector(sampleRate); this.mono = new Float32Array(128); }
+  constructor() { super(); this.detector = new BeatDetector(sampleRate); this.mono = new Float32Array(128); this.port.onmessage = ({ data }) => this.detector.setGain(data); }
   process([input]) {
     const n = input.length ? input[0].length : 128;
     if (this.mono.length !== n) this.mono = new Float32Array(n);

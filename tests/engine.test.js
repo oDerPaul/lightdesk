@@ -177,6 +177,14 @@ test('Ruhephase: Bewegung verlangsamt sich, Licht bleibt an, der Drop weckt alle
   music(r, 1.1, true); assert.equal(r.engine.state().calm, false);
 });
 
+test('Audio-Gain: Automatik an, Regler übernimmt, Knopf schaltet zurück', () => {
+  const r = rig(); assert.equal(r.engine.state().audioAuto, true);
+  r.engine.audioLevel({ bass: 0.6, energy: 0.6, silent: false, gain: -8.4 });
+  r.engine.setAudioAuto(false); assert.equal(r.engine.state().audioGain, -8, 'der gefundene Wert bleibt stehen');
+  r.engine.setAudioAuto(true); r.engine.setAudioGain(99); assert.deepEqual([r.engine.state().audioAuto, r.engine.state().audioGain], [false, 24]);
+  assert.equal(r.engine.runtime().audioGain, 24, 'wird gespeichert');
+});
+
 test('ausgefallenes Audiosignal friert die Show nicht ein', () => {
   const r = rig({ settings: { audio: { signalLossSeconds: 10 } } });
   music(r, 5, true);

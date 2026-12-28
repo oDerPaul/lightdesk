@@ -1,4 +1,4 @@
-import { categoryTabs, colorArea, cueControls, genreBar, layerControl, moodTiles, programTiles, targetPicker, specialTiles, tapTile } from './dj.js';
+import { categoryTabs, colorArea, cueControls, gainControl, genreBar, layerControl, moodTiles, programTiles, targetPicker, specialTiles, tapTile } from './dj.js';
 import { fader, h } from './dom.js';
 import { S, on, send } from './store.js';
 
@@ -18,8 +18,8 @@ export function mobileView() {
     club() {
       const cat = categoryTabs(build); const p = programTiles(cat.current); const tap = tapTile();
       const f = fader({ label: 'Floor', get: () => S.state.master, set: (v) => send({ t: 'master', v }) }); f.refresh = f.update;
-      const g = genreBar(); tiles = [...p, cat.el, g, f];
-      return [g, cat.el, targetPicker(), grid(p), h('div', { class: 'm-row' }, tap, f)];
+      const g = genreBar(); const a = gainControl(); tiles = [...p, cat.el, g, f, a];
+      return [g, cat.el, targetPicker(), grid(p), h('div', { class: 'm-row' }, tap, f), a];
     },
     colors() { const c = colorArea(build); tiles = c.all; const w = layerControl('wash', 'Washer'); const hd = layerControl('heads', 'Heads'); tiles = [...tiles, w, hd];
       return [c.el, targetPicker(), c.note, grid(c.tiles), h('div', { class: 'm-layers' }, w, hd)]; },
@@ -43,7 +43,7 @@ export function mobileView() {
     refresh();
   }
   const refresh = () => { tiles.forEach((t) => t.refresh?.()); closed.hidden = !S.state.plan.closed; };
-  const off = [on('state', refresh), on('config', build), on('second', refresh)];
+  const off = [on('state', refresh), on('config', build), on('second', refresh), on('live', () => tiles.forEach((t) => t.live?.()))];
   build();
   return { el, dispose: () => { off.forEach((f) => f()); tiles.forEach((t) => t.dispose?.()); } };
 }

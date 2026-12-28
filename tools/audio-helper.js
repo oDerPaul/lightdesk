@@ -27,6 +27,7 @@ if (opt.list) {
 } else run();
 
 function run() {
+  const detector = new BeatDetector(rate);
   let ws; let ready = false;
   const send = (m) => { if (ready) ws.send(JSON.stringify(m)); };
   const connect = () => {
@@ -34,6 +35,7 @@ function run() {
     ws.on('open', () => { ready = true; });
     ws.on('message', (raw) => {
       const m = JSON.parse(raw);
+      if (m.t === 'state') detector.setGain({ auto: m.audioAuto, db: m.audioGain });
       if (m.t === 'access' && m.status === 'ok') { console.log(`Verbunden mit ${opt.url}`); send({ t: 'audioStart', name: `Audio-Helper (${opt.device ?? 'Standard'})` }); }
       if (m.t === 'access' && m.status !== 'ok') {
         if (m.status === 'key' && opt.key && !m.wrong) send({ t: 'access', secret: opt.key });
@@ -45,7 +47,6 @@ function run() {
   };
   connect();
 
-  const detector = new BeatDetector(rate);
   let rest = Buffer.alloc(0);
   const onData = (chunk) => {
     const buf = rest.length ? Buffer.concat([rest, chunk]) : chunk;
@@ -56,7 +57,7 @@ function run() {
     for (const e of detector.process(pcm)) {
       if (e.type === 'beat') send({ t: 'audio', beat: e.bpm });
       else if (e.type === 'kick') send({ t: 'audio', kick: true });
-      else send({ t: 'audio', level: { bass: e.bass, energy: e.energy, silent: e.silent } });
+      else send({ t: 'audio', level: { bass: e.bass, energy: e.energy, body: e.body, gain: e.gain, silent: e.silent } });
     }
   };
   if (opt.stdin) { process.stdin.on('data', onData).on('end', () => process.exit(0)); return; }

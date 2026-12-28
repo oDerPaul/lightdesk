@@ -1,5 +1,6 @@
 import { fader, gradient, h } from './dom.js';
 import { roomView } from './room.js';
+import { GAIN_MAX } from '/shared/beat-detector.js';
 import { CATEGORIES, POOL } from '/shared/colors.js';
 import { S, clockText, masterDate, on, send } from './store.js';
 
@@ -57,6 +58,24 @@ export function genreBar() {
     list.forEach((b) => { const on = b.g.id === st().genre; b.classList.toggle('sel', on); b.classList.toggle('narrow', on); b.setAttribute('aria-pressed', on); });
     peak.set(Boolean(st().peak), st().peak);
   };
+  return el;
+}
+
+/**
+ * Gain of the music analysis, also while locked. The bars behind it show bass and energy live.
+ * In automatic mode the fader shows what the automatic does; moving it takes over from there.
+ */
+export function gainControl() {
+  const now = () => { const g = st().audioAuto ? S.live?.g ?? 0 : st().audioGain; return Math.min(GAIN_MAX, Math.max(-GAIN_MAX, g)); };
+  const f = fader({ label: 'Audio-Gain', get: () => (now() + GAIN_MAX) / (2 * GAIN_MAX), step: 1 / (2 * GAIN_MAX), id: 'f-gain',
+    format: (v) => { const g = Math.round(v * 2 * GAIN_MAX - GAIN_MAX); return `${g > 0 ? '+' : g < 0 ? '−' : ''}${Math.abs(g)} dB`; },
+    set: (v) => send({ t: 'audioGain', v: Math.round(v * 2 * GAIN_MAX - GAIN_MAX) }) });
+  const bass = h('i', {}); const energy = h('i', {});
+  f.append(h('div', { class: 'gain-meter', title: 'oben Bass, unten Energie' }, bass, energy));
+  const auto = h('button', { class: 'btn big toggle', title: 'Lautstärke der Musik selbst ausgleichen', onclick: () => send({ t: 'audioAuto', on: !st().audioAuto }) }, 'Auto');
+  const el = h('div', { class: 'gain-control' }, f, auto);
+  el.refresh = () => { auto.classList.toggle('sel', st().audioAuto); auto.setAttribute('aria-pressed', st().audioAuto); f.update(); };
+  el.live = () => { bass.style.transform = `scaleX(${S.live?.b ?? 0})`; energy.style.transform = `scaleX(${S.live?.e ?? 0})`; if (st().audioAuto) f.update(); };
   return el;
 }
 
@@ -199,8 +218,9 @@ export function djView() {
   const cornerBody = h('div', { class: 'corner-body' });
   const cornerButtons = [['lineup', 'Lineup'], ['room', 'Raum']].map(([k, l]) => { const b = h('button', { class: 'btn', onclick: () => { corner = k; pref.set('corner', k); showCorner(); } }, l); b.k = k; return b; });
   const showCorner = () => { cornerBody.replaceChildren(corner === 'room' ? room : lineup); cornerButtons.forEach((b) => b.classList.toggle('sel', b.k === corner)); room.draw(); };
+  const gain = gainControl();
   const strip = h('div', { class: 'strip' },
-    h('div', { class: 'tempo' }, tap, h('div', { class: 'tempo-keys' }, nudge(-1), nudge(1), sync, speeds)),
+    h('div', { class: 'tempo' }, tap, h('div', { class: 'tempo-keys' }, nudge(-1), nudge(1), sync, speeds), gain),
     h('div', { class: 'faders' }, master, h('div', { class: 'layer-row' }, washers, heads), access.cues ? h('div', { class: 'stage-row' }, stage, follow) : null),
     h('div', { class: 'corner' }, h('div', { class: 'corner-tabs' }, cornerButtons), cornerBody));
 
@@ -261,7 +281,7 @@ export function djView() {
     speeds.forEach((b) => b.classList.toggle('sel', b.v === s.speed));
     follow.textContent = s.stageMode === 'follow' ? 'Läuft mit Floor' : 'Unabhängig';
     follow.classList.toggle('sel', s.stageMode === 'follow');
-    master.update(); stage.update(); washers.refresh(); heads.refresh();
+    gain.refresh(); master.update(); stage.update(); washers.refresh(); heads.refresh();
     picker.hidden = tab !== 'club';
     const p = s.plan;
     closed.hidden = !p.closed;
@@ -282,7 +302,7 @@ export function djView() {
   }
 
   let minute = '';
-  off.push(on('state', refresh), on('config', build), on('lineup', drawLineup), on('live', () => { if (corner === 'room') room.draw(); }),
+  off.push(on('state', refresh), on('config', build), on('lineup', drawLineup), on('live', () => { gain.live(); if (corner === 'room') room.draw(); }),
     on('second', () => { tiles.forEach((t) => t.refresh?.()); const m = clockText(masterDate()); if (m !== minute) { minute = m; drawLineup(); } }));
   const smooth = setInterval(() => { if (st()?.peak) genres.refresh();
     if (st()?.overlay?.duration || st()?.specials.length) tiles.forEach((t) => t.refresh?.()); }, 100);

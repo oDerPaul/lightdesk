@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Gatekeeper, accessToken, assertSecret, hashSecret, sameText } from './auth.js';
 import { ArtNetOutput } from './artnet.js';
+import { GAIN_MAX } from '../shared/beat-detector.js';
 import { AudioSources } from './audio-sources.js';
 import { assertOtherPc, parseNode } from './node.js';
 import { Engine, startLoop } from './engine.js';
@@ -17,7 +18,7 @@ import { Store } from './store.js';
 const UNDO_STEPS = 30;
 /** What a phone may send, by released area. Everything else is refused by the server, not just hidden. */
 const MOBILE_AREAS = {
-  dj: ['program', 'overlay', 'pool', 'genre', 'genreAuto', 'peak', 'special', 'mood', 'autoMix', 'autoSync', 'speed', 'master', 'washMaster', 'headMaster', 'pause', 'tempo'],
+  dj: ['program', 'overlay', 'pool', 'genre', 'genreAuto', 'peak', 'special', 'mood', 'autoMix', 'autoSync', 'audioGain', 'audioAuto', 'speed', 'master', 'washMaster', 'headMaster', 'pause', 'tempo'],
   cues: ['cue', 'stageMode', 'stageLook', 'stageMaster', 'mood'],
 };
 const ALWAYS = ['ping', 'hold', 'lock', 'extend', 'verify', 'access'];
@@ -202,7 +203,7 @@ export class App {
 
   sendLive() {
     this.history.addEnergy(this.engine.calmDetector.energy);
-    const data = JSON.stringify({ t: 'live', f: this.engine.live(), e: this.engine.calmDetector.energy, b: this.engine.calmDetector.bass });
+    const data = JSON.stringify({ t: 'live', f: this.engine.live(), e: this.engine.calmDetector.energy, b: this.engine.calmDetector.bass, g: this.engine.calmDetector.gain });
     // Skip stations with a backlog, live pictures are worthless when late.
     for (const c of this.clients.values()) if (c.ready && c.role !== 'signal' && c.ws.readyState === 1 && c.ws.bufferedAmount < 64_000) c.ws.send(data);
   }
@@ -361,6 +362,8 @@ export class App {
       case 'hold': return e.keepHold(client.id);
       case 'autoMix': return e.setAutoMix(m.on === true);
       case 'autoSync': return e.setAutoSync(m.on === true);
+      case 'audioGain': { const v = finite(m.v, -GAIN_MAX, GAIN_MAX); return v === null ? undefined : e.setAudioGain(v); }
+      case 'audioAuto': return e.setAudioAuto(m.on === true);
       case 'speed': return SPEEDS.includes(m.v) ? e.setSpeed(m.v) : undefined;
       case 'master': { const v = finite(m.v, 0, 1); return v === null ? undefined : e.setMaster(v); }
       case 'mood': return e.setMood(typeof m.id === 'string' ? m.id : null);
@@ -423,7 +426,8 @@ export class App {
     const e = this.engine;
     if (client.role === 'signal' && typeof m.genre === 'string') e.audioGenre(m.genre);
     if (m.level) {
-      e.audioLevel({ bass: finite(m.level.bass, 0, 1) ?? 0, energy: finite(m.level.energy, 0, 1) ?? 0, silent: m.level.silent === true });
+      e.audioLevel({ bass: finite(m.level.bass, 0, 1) ?? 0, energy: finite(m.level.energy, 0, 1) ?? 0, silent: m.level.silent === true,
+        body: finite(m.level.body, 0, 1) ?? undefined, gain: finite(m.level.gain, -60, 60) });
     }
     if (m.kick === true) e.audioKick();
     const bpm = finite(m.beat, 40, 240);
