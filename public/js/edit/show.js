@@ -29,14 +29,16 @@ const programs = (ctx) => listPage({ section: 'programs', max: CATEGORIES.length
   detail: (p, set) => {
     const wash = (c) => set((x) => ({ ...x, wash: { ...x.wash, ...c } })); const heads = (c) => set((x) => ({ ...x, heads: { ...x.heads, ...c } }));
     const m = p.heads.motion; const mo = (c) => heads({ motion: { ...m, ...c } });
-    const gobos = [...new Set(S.show.profiles.flatMap((q) => q.channels.find((c) => c.type === 'gobo')?.slots.map((g) => g.name) ?? []))];
+    const gobos = [...new Set(S.show.profiles.flatMap((q) => q.channels.find((c) => c.type === 'gobo')?.ranges?.filter((g) => g.type !== 'off').map((g) => g.label) ?? []))];
+    const spin = p.heads.goboSpin; const turns = S.show.profiles.some((q) => q.channels.some((c) => c.type === 'goboRotation' && c.ranges?.some((r) => ['left', 'right'].includes(r.type))));
     return h('div', {}, form(text('Name', p.name, (name) => set({ name }), { maxLength: 24 }), text('Kurzbeschreibung', p.hint, (hint) => set({ hint }), { maxLength: 40 }),
       select('Bereich in der DJ-Ansicht', p.category, CATEGORIES, (category) => set({ category })),
       num('Überblendzeit in s', p.fade, (fade) => set({ fade }), { min: 0.5, max: 15, step: 0.5, empty: `Standard (${S.settings.fades.default})` }), check('Im Auto-Mix verwenden', p.auto, (auto) => set({ auto })),
       num('Phrase: Muster und Farben wechseln alle Beats', p.phrase, (phrase) => set({ phrase }), { min: 0, max: 256, step: 8 })),
     h('p', { class: 'note' }, p.phrase ? 'Farben und Laufrichtung wechseln gemeinsam in diesem Block und bei jedem Drop. „Farbwechsel alle Beats“ gilt dann nur für fließende Verläufe.' : 'Phrase 0: Jede Ebene wechselt die Farben nach ihrer eigenen Einstellung.'),
     layer('Washer', p.wash, wash),
-    layer('Moving Heads', p.heads, heads, gobos.length ? [select('Gobo', p.heads.gobo, [['', 'Offen'], ...gobos.map((g) => [g, g])], (gobo) => heads({ gobo })), num('Gobo-Rotation (DMX)', p.heads.goboRotation, (goboRotation) => heads({ goboRotation }), { min: 0, max: 255 })] : null),
+    layer('Moving Heads', p.heads, heads, gobos.length ? [select('Gobo', p.heads.gobo, [['', 'Offen'], ...gobos.map((g) => [g, g])], (gobo) => heads({ gobo })), turns ? select('Gobo-Rotation', Math.sign(spin), [[0, 'keine'], [-1, 'links'], [1, 'rechts']], (d) => heads({ goboSpin: d * (Math.abs(spin) || 0.3) })) : null,
+      turns && spin ? range('Tempo der Gobo-Rotation', Math.abs(spin), (v) => heads({ goboSpin: Math.sign(spin) * Math.max(0.01, v) })) : null, num(turns ? 'Rotation als DMX-Wert (Profile ohne Bereiche)' : 'Gobo-Rotation (DMX)', p.heads.goboRotation, (goboRotation) => heads({ goboRotation }), { min: 0, max: 255 })] : null),
     h('h3', {}, 'Bewegung'), form(select('Bewegung', m.type, MOTIONS, (type) => mo({ type })), m.type !== 'hold' ? [num('Dauer in Beats', m.beats, (v) => mo({ beats: v }), { min: 1, max: 128 }), range('Größe im erlaubten Bereich', m.size, (size) => mo({ size }))] : null,
       ['sweep', 'circle', 'eight', 'wave', 'tunnel'].includes(m.type) ? num('Versatz vorne ↔ hinten', m.spread, (spread) => mo({ spread }), { min: 0, max: 2, step: 0.1 }) : null,
       check('Rechte Raumseite spiegeln', m.mirror, (mirror) => mo({ mirror })), num('Mitte Pan (−1 bis 1)', m.pan, (pan) => mo({ pan }), { min: -1, max: 1, step: 0.05 }), num('Mitte Tilt (−1 bis 1)', m.tilt, (tilt) => mo({ tilt }), { min: -1, max: 1, step: 0.05 })));

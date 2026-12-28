@@ -10,7 +10,7 @@ let current = 'files';
 
 export function editView() {
   const page = h('div', { class: 'page' });
-  const nav = h('nav', {}, SECTIONS.flatMap((pages, i) => [i ? h('hr', {}) : null, ...pages.map((p) => { const b = h('button', { onclick: () => { if (current === p.id) return; current = p.id; edit('test', { items: [] }); render(true); } }, p.title); b.p = p; return b; })]));
+  const nav = h('nav', {}, SECTIONS.flatMap((pages, i) => [i ? h('hr', {}) : null, ...pages.map((p) => { const b = h('button', { onclick: () => { if (current === p.id) return; pageDef().leave?.(); current = p.id; edit('test', { items: [] }); render(true); } }, p.title); b.p = p; return b; })]));
   let live = null; let pending = false; let down = false;
   const pageDef = () => SECTIONS.flat().find((p) => p.id === current);
 
@@ -42,6 +42,7 @@ export function editView() {
   render(true);
   return { el: h('div', { class: 'edit' }, nav, page), dispose: () => {
     off.forEach((f) => f());
+    pageDef().leave?.();
     window.removeEventListener('pointerdown', press, true); window.removeEventListener('pointerup', lift, true); window.removeEventListener('pointercancel', lift, true);
     if (S.edit) edit('test', { items: [] });
   } };

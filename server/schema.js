@@ -2,6 +2,7 @@ import net from 'node:net';
 import { CATEGORIES, PER_CATEGORY, POOL, POOL_DEFAULT } from '../shared/colors.js';
 import { parseNode } from './node.js';
 import { DEFAULT_GENRES } from '../shared/genres.js';
+import { RANGE_TYPES } from '../shared/ranges.js';
 import { defaultAuth, parseAuth } from './auth.js';
 
 /**
@@ -52,20 +53,28 @@ const unique = (list, w) => {
   return list;
 };
 const colors = (v, w, def) => { const c = arr(v, w, 8).map((x) => hex(x)); return c.length ? c : def; };
-const slots = (v, w, withColor) => arr(v, w, 64).map((s, i) => ({
-  name: text(obj(s, w).name, `Slot ${i + 1}`), value: int(s.value, 0, 0, 255), ...(withColor && { color: hex(s.color) }),
-}));
+
+/** Profiles from before the ranges had `slots`: a name and one exact value. */
+const fromSlots = (c, w) => arr(c.slots, w, 64).map((s, i) => ({ min: obj(s, w).value ?? 0, max: s.value ?? 0, label: text(s.name, `Slot ${i + 1}`), color: s.color,
+  type: c.type === 'colorWheel' ? 'color' : /^(offen|open)$/i.test(s.name) ? 'off' : 'gobo' }));
+const ranges = (c, w) => (c.ranges === undefined ? fromSlots(c, w) : arr(c.ranges, w, 64)).map((r, i) => {
+  const at = `${w}, Bereich "${obj(r, w).label ?? i + 1}"`;
+  const type = oneOf(r.type, RANGE_TYPES, 'other');
+  const min = strict(r.min, `${at} von`, 0, 255); const max = strict(r.max, `${at} bis`, 0, 255);
+  if (min > max) fail(at, '„von“ liegt über „bis“');
+  return { min, max, label: text(r.label, `Bereich ${i + 1}`), type, ...(type === 'color' && { color: hex(r.color) }), ...(r.reverse === true && { reverse: true }) };
+});
 
 export function parseProfile(v) {
   const w = `Profil "${obj(v, 'Profil').name ?? '?'}"`;
   const channels = arr(v.channels, w, 512).map((c, i) => {
     if (!CHANNEL_TYPES.includes(obj(c, w).type)) fail(w, `Kanal ${i + 1}: unbekannter Typ "${c.type}"`);
+    const list = ranges(c, `${w}, Kanal ${i + 1}`);
     return {
       type: c.type,
       ...(text(c.label, '') && { label: text(c.label, '') }),
       default: int(c.default, 0, 0, 255),
-      ...(c.type === 'colorWheel' && { slots: slots(c.slots, w, true) }),
-      ...(c.type === 'gobo' && { slots: slots(c.slots, w, false) }),
+      ...(list.length && { ranges: list }),
     };
   });
   if (!channels.length) fail(w, 'mindestens ein Kanal nötig');
@@ -122,7 +131,7 @@ function parseProgram(v, groups) {
     id: id(v.id, w), name: text(v.name, 'Programm', 24), hint: text(v.hint, '', 40), category: oneOf(v.category, CATEGORIES.map(([k]) => k), 'combo'), auto: bool(v.auto, true), phrase: int(v.phrase, 0, 0, 256), fade: fade(v.fade),
     wash: layer(v.wash, w, groups),
     heads: { ...layer(v.heads, w, groups), motion: motion(v.heads?.motion), gobo: text(v.heads?.gobo, ''),
-      goboRotation: int(v.heads?.goboRotation, 0, 0, 255) },
+      goboSpin: num(v.heads?.goboSpin, 0, -1, 1), goboRotation: int(v.heads?.goboRotation, 0, 0, 255) }, // spin: left < 0 < right; rotation: plain DMX for profiles without ranges
   };
 }
 
@@ -328,6 +337,13 @@ export function parseRuntime(v = {}) {
     master: num(v.master, 1, 0, 1), bpm: num(v.bpm, 124, 40, 240), speed: oneOf(v.speed, SPEEDS, 1), tempoSource: oneOf(v.tempoSource, ['audio', 'tap', 'manual'], 'manual'),
     stageMaster: num(v.stageMaster, 1, 0, 1), stageMode: oneOf(v.stageMode, ['follow', 'manual'], 'follow'), stageLook: parseStageLook(v.stageLook),
     mood: typeof v.mood === 'string' ? v.mood : null, cue: typeof v.cue === 'string' ? v.cue : null, closed: bool(v.closed), openUntil: num(v.openUntil, 0, 0, Number.MAX_SAFE_INTEGER), closedUntil: num(v.closedUntil, 0, 0, Number.MAX_SAFE_INTEGER) };
+}
+
+/** Raw values of the DMX tester: [[channel, value], …], regardless of the patch. No values = end of the test. */
+export function parseDmxTest(v) {
+  const w = 'DMX-Test';
+  return { universe: strict(v.universe ?? 0, `${w} Universum`, 0, 32767), full: bool(v.full),
+    values: new Map(arr(v.values, w, 512).map((x) => [strict(arr(x, w)[0], `${w} Kanal`, 1, 512), strict(x[1], `${w} Wert`, 0, 255)])) };
 }
 
 /** Overlapping DMX ranges are sometimes intended, so they are reported, not rejected. */

@@ -36,7 +36,7 @@ export function lookEditor({ key, items, save, defaults = {}, keepOnBlackout = f
     const live = (change) => test(patched(change));
     const slider = (k, label) => (any(k) ? range(label, first[k] ?? 0, (v) => set({ [k]: v }), { live: (v) => live({ [k]: v }) }) : null);
     const head = list.find((f) => hasChannel(f, 'pan'));
-    const gobos = head && S.show.profiles.find((p) => p.id === head.profileId).channels.find((c) => c.type === 'gobo')?.slots;
+    const gobos = head && S.show.profiles.find((p) => p.id === head.profileId).channels.find((c) => c.type === 'gobo')?.ranges?.filter((r) => r.type !== 'off');
     side.replaceChildren(
       h('div', { class: 'chips' }, chip('Alle', list.length === fixtures.length, (on) => { sel.clear(); if (on) fixtures.forEach((f) => sel.add(f.id)); draw(); }),
         S.show.groups.map((g) => { const ids = fixtures.filter((f) => f.groups.includes(g.id)).map((f) => f.id); if (!ids.length) return null; const all = ids.every((i) => sel.has(i)); return chip(g.name, all, (on) => { ids.forEach((i) => (on ? sel.add(i) : sel.delete(i))); draw(); }); })),
@@ -45,7 +45,7 @@ export function lookEditor({ key, items, save, defaults = {}, keepOnBlackout = f
         h('h3', {}, list.length === 1 ? list[0].name : `${list.length} Lampen`),
         form(range('Helligkeit', first.level, (v) => set({ level: v }), { live: (v) => live({ level: v }) }), color('Farbe', first.color, (v) => set({ color: v })),
           slider('white', 'Weiß'), slider('amber', 'Amber'), slider('uv', 'UV'),
-          gobos?.length ? select('Gobo', first.gobo, [['', 'Offen'], ...gobos.map((g) => [g.name, g.name])], (v) => set({ gobo: v })) : null,
+          gobos?.length ? select('Gobo', first.gobo, [['', 'Offen'], ...gobos.map((g) => [g.label, g.label])], (v) => set({ gobo: v })) : null,
           keepOnBlackout ? check('Bei Blackout anlassen', first.keepOnBlackout, (v) => set({ keepOnBlackout: v })) : null),
         head ? h('div', { class: 'field' }, h('span', {}, 'Position (Pan ↔, Tilt ↕), gelb = erlaubter Bereich'), pad({ pan: first.pan, tilt: first.tilt, window: limitsOf(head), live: (p) => live(p), set: (p) => set(p) })) : null,
         h('div', { class: 'buttons' }, list.some((f) => !of(f.id)) ? btn('Hinzufügen', () => set({}), 'accent') : null,

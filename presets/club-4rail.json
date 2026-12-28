@@ -58,7 +58,21 @@
         },
         {
           "type": "strobe",
-          "default": 0
+          "default": 0,
+          "ranges": [
+            {
+              "min": 0,
+              "max": 5,
+              "label": "Aus",
+              "type": "off"
+            },
+            {
+              "min": 6,
+              "max": 255,
+              "label": "Strobe langsam → schnell",
+              "type": "strobe"
+            }
+          ]
         },
         {
           "default": 0,
@@ -108,7 +122,21 @@
         },
         {
           "type": "strobe",
-          "default": 0
+          "default": 0,
+          "ranges": [
+            {
+              "min": 0,
+              "max": 5,
+              "label": "Aus",
+              "type": "off"
+            },
+            {
+              "min": 6,
+              "max": 255,
+              "label": "Strobe langsam → schnell",
+              "type": "strobe"
+            }
+          ]
         },
         {
           "type": "control",
@@ -155,50 +183,80 @@
         },
         {
           "type": "strobe",
-          "default": 0
+          "default": 0,
+          "ranges": [
+            {
+              "min": 0,
+              "max": 5,
+              "label": "Aus",
+              "type": "off"
+            },
+            {
+              "min": 6,
+              "max": 255,
+              "label": "Strobe langsam → schnell",
+              "type": "strobe"
+            }
+          ]
         },
         {
           "default": 0,
           "type": "colorWheel",
-          "slots": [
+          "ranges": [
             {
-              "name": "Weiß",
-              "value": 0,
+              "min": 0,
+              "max": 15,
+              "label": "Weiß",
+              "type": "color",
               "color": "#ffffff"
             },
             {
-              "name": "Rot",
-              "value": 16,
+              "min": 16,
+              "max": 31,
+              "label": "Rot",
+              "type": "color",
               "color": "#ff0000"
             },
             {
-              "name": "Orange",
-              "value": 32,
+              "min": 32,
+              "max": 47,
+              "label": "Orange",
+              "type": "color",
               "color": "#ff7a00"
             },
             {
-              "name": "Gelb",
-              "value": 48,
+              "min": 48,
+              "max": 63,
+              "label": "Gelb",
+              "type": "color",
               "color": "#ffe000"
             },
             {
-              "name": "Grün",
-              "value": 64,
+              "min": 64,
+              "max": 79,
+              "label": "Grün",
+              "type": "color",
               "color": "#00ff30"
             },
             {
-              "name": "Blau",
-              "value": 80,
+              "min": 80,
+              "max": 95,
+              "label": "Blau",
+              "type": "color",
               "color": "#0030ff"
             },
             {
-              "name": "Cyan",
-              "value": 96,
+              "min": 96,
+              "max": 111,
+              "label": "Cyan",
+              "type": "color",
               "color": "#00e5ff"
             },
             {
-              "name": "Magenta",
-              "value": 112,
+              "min": 112,
+              "max": 127,
+              "label": "Magenta",
+              "type": "color",
               "color": "#ff00c8"
             }
           ]
@@ -206,38 +264,54 @@
         {
           "default": 0,
           "type": "gobo",
-          "slots": [
+          "ranges": [
             {
-              "name": "Offen",
-              "value": 0
+              "min": 0,
+              "max": 7,
+              "label": "Offen",
+              "type": "off"
             },
             {
-              "name": "Punkte",
-              "value": 8
+              "min": 8,
+              "max": 15,
+              "label": "Punkte",
+              "type": "gobo"
             },
             {
-              "name": "Strahlen",
-              "value": 16
+              "min": 16,
+              "max": 23,
+              "label": "Strahlen",
+              "type": "gobo"
             },
             {
-              "name": "Spirale",
-              "value": 24
+              "min": 24,
+              "max": 31,
+              "label": "Spirale",
+              "type": "gobo"
             },
             {
-              "name": "Scherben",
-              "value": 32
+              "min": 32,
+              "max": 39,
+              "label": "Scherben",
+              "type": "gobo"
             },
             {
-              "name": "Ringe",
-              "value": 40
+              "min": 40,
+              "max": 47,
+              "label": "Ringe",
+              "type": "gobo"
             },
             {
-              "name": "Sterne",
-              "value": 48
+              "min": 48,
+              "max": 55,
+              "label": "Sterne",
+              "type": "gobo"
             },
             {
-              "name": "Blätter",
-              "value": 56
+              "min": 56,
+              "max": 63,
+              "label": "Blätter",
+              "type": "gobo"
             }
           ]
         },

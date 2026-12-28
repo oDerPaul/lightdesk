@@ -1,6 +1,6 @@
 {
   "name": "lightdesk",
-  "version": "1.0.0-pre.4",
+  "version": "1.0.0-pre.5",
   "description": "Open-source, music-driven club & show lighting control (Art-Net, touch UI, Windows & Linux)",
   "type": "module",
   "main": "desktop/main.js",

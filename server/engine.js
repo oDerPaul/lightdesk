@@ -1,11 +1,13 @@
 import { BeatClock } from './clock.js';
 import { CalmDetector } from './calm.js';
 import { POOL } from '../shared/colors.js';
+import { restValue, speedValue, valueIn } from '../shared/ranges.js';
 import { GenreGuesser, foldTempo } from './genre.js';
 import { calmLevel, colorAt, emitters, hash, headPosition, layout, lerp, lightLevel, rgb } from './effects.js';
 
 export const FRAME_MS = 25; // 40 Hz
 const HOLD_TIMEOUT_MS = 1500;
+const CLEAR_FRAMES = 40; // zeros sent to an unpatched universe after a test, nodes would hold the last value
 /** Washers and moving heads are separate layers with their own program, override, dimmer and pause. */
 const LAYERS = ['wash', 'heads'];
 const targets = (t) => (LAYERS.includes(t) ? [t] : LAYERS);
@@ -58,6 +60,7 @@ class Fader {
  * Renders the show. Layer order, bottom to top:
  *   program + overlay + calm look → floor mood → scene / manual stage → focus, Standlicht, masters
  *   (or cleaning light / standby outside opening hours) → strobe, blinder → blackouts
+ *   → calibration of single lamps → raw values of the DMX tester
  * Every stage has its own crossfade, so a quick strobe never cuts a slow fade short.
  * Pan/tilt always pass the smoothing filter and the limits, whatever produced them.
  */
@@ -83,6 +86,8 @@ export class Engine {
     this.override = { wash: null, heads: null }; // {id, since, endsAt}
     this.specials = []; // [{id, since, endsAt, holders}]
     this.tests = new Map(); // fixtureId -> calibration override
+    this.dmxTests = new Map(); // client -> {universe, full, values: Map(channel -> value)}
+    this.clearing = new Map(); // unpatched universe under test -> frames left to send
     this.stageMaster = runtime.stageMaster; this.stageMode = runtime.stageMode; this.stageLook = runtime.stageLook; this.cue = runtime.cue;
     this.layerFade = { wash: new Fader(), heads: new Fader() }; this.cueFade = new Fader();
     this.moodFade = new Fader(); this.topFade = new Fader(); this.flashFade = new Fader();
@@ -136,7 +141,7 @@ export class Engine {
       const has = (t) => p.channels.some((c) => c.type === t);
       return { f, p, head: p.type === 'moving-head', moves: has('pan') || has('tilt'), hasDimmer: has('dimmer'),
         stage: f.zone === 'stage', has: { white: has('white'), amber: has('amber'), uv: has('uv') }, hasPanFine: has('panFine'), hasTiltFine: has('tiltFine'),
-        wheel: p.channels.find((c) => c.type === 'colorWheel'), limits: f.limits ?? show.limits };
+        rest: p.channels.map(restValue), wheel: p.channels.find((c) => c.type === 'colorWheel'), gobo: p.channels.find((c) => c.type === 'gobo'), rotation: p.channels.find((c) => c.type === 'goboRotation'), limits: f.limits ?? show.limits };
     });
     const lit = this.rig.filter((r) => r.p.type !== 'fogger');
     this.place = new Map(); // rows and rails are counted per zone and kind of lamp
@@ -456,7 +461,19 @@ export class Engine {
     this.clearTests(client);
     for (const t of items) if (this.show.fixtures.some((f) => f.id === t.fixtureId)) this.tests.set(t.fixtureId, { ...t, client });
   }
-  clearTests(client) { for (const [id, t] of this.tests) if (t.client === client) this.tests.delete(id); }
+  /** Ends everything a station is testing, also when it locks, disconnects or leaves the page. */
+  clearTests(client) {
+    for (const [id, t] of this.tests) if (t.client === client) this.tests.delete(id);
+    if (this.dmxTests.delete(client)) this.onChange();
+  }
+
+  /** Raw DMX on top of everything, whether patched or not. `full`: all other channels of the universe are 0. */
+  setDmxTest(client, test) {
+    if (!test.values.size) { this.clearTests(client); return; }
+    const fresh = !this.dmxTests.has(client);
+    this.dmxTests.set(client, test);
+    if (fresh) this.onChange();
+  }
 
   // ---- rendering ----------------------------------------------------------
 
@@ -651,9 +668,9 @@ export class Engine {
       const visible = ([cr, cg, cb, uv = 0]) => (uv ? [Math.min(1, cr + uv * 0.4), cg, Math.min(1, cb + uv)] : [cr, cg, cb]); // UV for lamps without a UV emitter
       const em = emitters(r.has, r.has.uv ? c.slice(0, 3) : visible(c));
       if (r.has.uv) em[5] = c[3] ?? 0;
-      const s = { l, c: em, wheel: visible(wheel), gobo: '', rot: 0, pan: null, tilt: null };
+      const s = { l, c: em, wheel: visible(wheel), gobo: '', rot: 0, spin: 0, pan: null, tilt: null };
       const beam = this.calmActive && !paused && this.calm.style === 'spots';
-      if (r.head && !beam) { s.gobo = layer.gobo; s.rot = layer.goboRotation; }
+      if (r.head && !beam) { s.gobo = layer.gobo; s.rot = layer.goboRotation; s.spin = layer.goboSpin; }
       if (r.moves) {
         const m = r.head ? { ...layer.motion, size: clamp(layer.motion.size * (paused ? pos.size : this.sizeNow), 0, 1) } : { type: 'hold', size: 0, pan: 0, tilt: 0, beats: 1, spread: 0 };
         let [u, v] = headPosition(m, place, r.stage ? pos.stage : pos.motion);
@@ -670,7 +687,7 @@ export class Engine {
   /** A fixed look for one lamp (Standlicht, scene, cleaning light, calibration). */
   #paint(r, s, t) {
     const c = rgb(t.color);
-    Object.assign(s, { l: t.level, c: emitters(r.has, c, t), wheel: c, gobo: t.gobo ?? '', rot: 0 });
+    Object.assign(s, { l: t.level, c: emitters(r.has, c, t), wheel: c, gobo: t.gobo ?? '', rot: 0, spin: 0 });
     if (r.moves && t.pan != null) { s.pan = t.pan; s.tilt = t.tilt; }
   }
 
@@ -827,16 +844,18 @@ export class Engine {
 
   #wheelTarget(r, s) {
     let color = null;
-    if (r.wheel?.slots.length) {
+    if (r.wheel?.ranges) {
       const max = Math.max(...s.wheel, 0.01); // compare hue, not brightness
       let best = Infinity;
-      for (const slot of r.wheel.slots) {
-        const d = rgb(slot.color).reduce((sum, v, i) => sum + (v - s.wheel[i] / max) ** 2, 0);
-        if (d < best) { best = d; color = slot.value; }
+      for (const x of r.wheel.ranges) {
+        if (x.type !== 'color' && x.type !== 'off') continue; // never a rainbow by accident
+        const d = rgb(x.color ?? '#ffffff').reduce((sum, v, i) => sum + (v - s.wheel[i] / max) ** 2, 0);
+        if (d < best) { best = d; color = valueIn(r.wheel, x); }
       }
     }
-    const slot = r.p.channels.find((c) => c.type === 'gobo')?.slots.find((g) => g.name === s.gobo);
-    return { color, gobo: slot?.value ?? null, rot: slot ? s.rot : null };
+    const gobo = s.gobo && r.gobo?.ranges?.find((g) => g.label === s.gobo);
+    const turn = gobo && s.spin && r.rotation?.ranges?.find((x) => x.type === (s.spin < 0 ? 'left' : 'right'));
+    return { color, gobo: gobo ? valueIn(r.gobo, gobo) : null, rot: turn ? speedValue(turn, Math.abs(s.spin)) : (gobo && s.rot) || null };
   }
 
   #write(scene) {
@@ -851,7 +870,7 @@ export class Engine {
       const pan16 = s && r.moves ? Math.round(s.pan * 257) : 0;
       const tilt16 = s && r.moves ? Math.round(s.tilt * 257) : 0;
       r.p.channels.forEach((ch, i) => {
-        let v = ch.default;
+        let v = r.rest[i];
         if (s) {
           switch (ch.type) {
             case 'dimmer': v = byte(s.l); break;
@@ -865,18 +884,42 @@ export class Engine {
             case 'panFine': v = pan16 & 255; break;
             case 'tilt': v = r.hasTiltFine ? tilt16 >> 8 : Math.round(s.tilt); break;
             case 'tiltFine': v = tilt16 & 255; break;
-            case 'colorWheel': v = w.color ?? ch.default; break;
-            case 'gobo': v = w.gobo ?? ch.default; break;
-            case 'goboRotation': v = w.rot ?? ch.default; break;
+            case 'colorWheel': v = w.color ?? v; break;
+            case 'gobo': v = w.gobo ?? v; break;
+            case 'goboRotation': v = w.rot ?? v; break;
           }
         } else if (ch.type === 'fog') v = byte(this.fogLevel);
         out[base + i] = v;
       });
     }
+    this.#rawTests();
+  }
+
+  #rawTests() {
+    const patched = new Set(this.rig.map((r) => r.f.universe));
+    for (const [u, left] of this.clearing) {
+      if (left > 0 && !patched.has(u)) this.clearing.set(u, left - 1);
+      else { this.clearing.delete(u); if (!patched.has(u)) this.universes.delete(u); }
+    }
+    for (const t of this.dmxTests.values()) if (!patched.has(t.universe)) this.clearing.set(t.universe, CLEAR_FRAMES);
+    for (const u of this.clearing.keys()) if (!this.universes.has(u)) this.universes.set(u, new Uint8Array(512));
+    for (const t of this.dmxTests.values()) {
+      const out = this.universes.get(t.universe);
+      if (t.full) out.fill(0);
+      for (const [channel, v] of t.values) out[channel - 1] = v;
+      // Heads start their way back into the show from where the test has put them.
+      for (const r of this.rig) {
+        if (!r.moves || r.f.universe !== t.universe) continue;
+        for (const axis of ['pan', 'tilt']) {
+          const channel = r.f.address + r.p.channels.findIndex((c) => c.type === axis);
+          if (channel >= r.f.address && (t.full || t.values.has(channel))) Object.assign(this.heads.get(r.f.id)[axis], { pos: out[channel - 1], vel: 0 });
+        }
+      }
+    }
   }
 
   /** Last frame before exit: no strobe, no blackout and above all no fog left running. */
-  shutdown() { this.specials = []; this.topFade.begin(0, 0); this.tests.clear(); return this.tick(); }
+  shutdown() { this.specials = []; this.topFade.begin(0, 0); this.tests.clear(); this.dmxTests.clear(); return this.tick(); }
 
   // ---- views ----------------------------------------------------------------
 
@@ -889,7 +932,7 @@ export class Engine {
     const timer = (x) => ({ id: x.id, remaining: x.endsAt ? Math.max(0, x.endsAt - now) : null, duration: x.endsAt ? x.endsAt - x.since : null });
     return { ...this.runtime(), overlay: this.overlay && timer(this.overlay), overlays: { wash: this.override.wash?.id ?? null, heads: this.override.heads?.id ?? null },
       peak: this.peak && timer(this.peak), paused: { wash: this.paused.wash !== null, heads: this.paused.heads !== null }, specials: this.specials.map(timer),
-      calm: this.calmActive, signal: this.signal ?? 'off' };
+      calm: this.calmActive, signal: this.signal ?? 'off', dmxTest: this.dmxTests.size > 0 };
   }
 
   /** Compact picture for the 2D view: [rgb, pan, tilt] per fixture in patch order. */

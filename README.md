@@ -1,225 +1,187 @@
 # LightDesk
 
-Musikgesteuerte Lichtsteuerung für Clubs und Veranstaltungen. Läuft lokal unter Windows und Linux, gibt Art-Net aus und wird per Touchscreen bedient. Der DJ wählt Programme, Farben und Effekte, kann aber nichts verstellen: Alles, was die Anlage verändert, liegt hinter einer PIN oder einem Muster.
+[🇩🇪 Deutsch](#deutsch) | [🇬🇧 English](#english)
 
-*Open-source, music-driven lighting control for clubs. Art-Net output at 40 Hz, touch UI, beat detection, Windows and Linux. The interface is in German.*
+![LightDesk](docs/desk.png)
 
-> **Vorabversion:** Die Software ist automatisch getestet, aber noch nicht an einer echten Anlage erprobt. Vor dem ersten Einsatz bitte einen Probelauf machen.
+---
 
-![DJ-Oberfläche](docs/desk.png)
+## Deutsch
 
-## Starten
+LightDesk steuert das Licht in Clubs und auf Veranstaltungen passend zur Musik. Es läuft lokal unter Windows und Linux, gibt Art-Net aus und wird per Touchscreen bedient. Der DJ wählt Programme und Farben, alles andere liegt hinter einer PIN oder einem Muster.
 
-Auf der [Release-Seite](../../releases) die passende Datei laden, in einen eigenen Ordner legen und starten. Es wird nichts installiert.
+> **Vorabversion:** automatisch getestet, aber noch nicht an einer echten Anlage erprobt. Bitte vor dem ersten Einsatz einen Probelauf machen.
 
-| System | Datei | Start |
+### Funktionen
+
+- **Musik:** erkennt Beat, Tempo, Ruhephasen und Drops, auf Wunsch auch das Genre
+- **Show:** Programme, Farb-Pool, Strobe, Blinder und Blackout, Washer und Moving Heads getrennt steuerbar
+- **Bühne:** Szenen, Grundlicht und Standlicht unabhängig vom Floor
+- **Zwei PCs:** FOH-PC als Master, DJ-PC als Slave, dazu Handy und Tablet im Browser
+- **DMX-Tester:** Lampen direkt über ihre Kanäle prüfen, auch ohne Patch
+- **Geräteprofile:** Kanäle live an der Lampe testen und Wertebereiche speichern
+- **Betrieb:** Zeitplan mit Putzlicht, MIDI-Controller, gesperrter Vollbildmodus
+- **Portabel:** keine Installation, alle Daten liegen im Ordner `data/` neben dem Programm
+
+### Schnellstart
+
+1. Datei von der [Release-Seite](https://github.com/oDerPaul/lightdesk/releases) laden und in einen eigenen, beschreibbaren Ordner legen.
+
+   | System | Datei | Start |
+   | --- | --- | --- |
+   | Windows 10/11 | `LightDesk-Portable.exe` | Doppelklick |
+   | Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, dann `./LightDesk-x86_64.AppImage` |
+
+2. Rolle wählen: **Master** am Lichtrechner (auch bei nur einem PC), **Slave** am DJ-PC.
+3. Auf *Bearbeiten* tippen. Die PIN ist anfangs **1234**, bitte gleich unter *System* ändern.
+4. Unter *System* das Art-Net-Ziel eintragen.
+5. Geräteprofile, Patch und Bewegungsgrenzen an die eigenen Lampen anpassen. Die mitgelieferte Show ist nur ein Beispiel.
+
+Windows warnt beim ersten Start, weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*. Die Firewall für private Netzwerke freigeben.
+
+### Netzwerk
+
+```
+DJ-PC (Slave) ─────────LAN──┐
+                            ├── FOH-PC (Master) ── Art-Net ── Node ── DMX
+Handy, Tablet (Browser) ────┘
+```
+
+Die Adressen sind ein Beispiel und frei wählbar. Wichtig: feste Adressen, gleiche Subnetzmaske, jede Adresse nur einmal.
+
+| Gerät | IP-Adresse | Subnetzmaske |
 | --- | --- | --- |
-| Windows 10/11 | `LightDesk-Portable.exe` | Doppelklick |
-| Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, dann `./LightDesk-x86_64.AppImage` |
+| FOH-PC (Master) | `192.168.200.10` | `255.255.255.0` |
+| DJ-PC (Slave) | `192.168.200.11` | `255.255.255.0` |
+| Art-Net-Node | `192.168.200.20` | `255.255.255.0` |
 
-LightDesk öffnet sich in einem normalen Fenster. Beim ersten Start fragt es nach der Rolle: **Master** für den Lichtrechner (auch wenn es nur einen PC gibt), **Slave** für den DJ-PC. Vorher geht kein Signal an die Lampen. Der Master nimmt DJ-PC, Tablet und Handy auf Port 8090 an. Neben der Datei entsteht der Ordner `data/` mit allen Shows und Einstellungen. Der Ordner muss also beschreibbar sein.
+Handy und Tablet öffnen `http://192.168.200.10:8090/mobile`. Vorher unter *Bearbeiten → Mobilgeräte* freigeben. Sind Gäste im selben WLAN, dort auch feste Stationen oder einen Zugangscode einrichten.
 
-- **PIN zum Bearbeiten:** anfangs **1234**, bitte gleich unter *Bearbeiten → System* ändern.
-- **Vollbild:** Knopf oben rechts oder `F11`. Solange die Oberfläche gesperrt ist, führt nur PIN oder Muster wieder hinaus: Knopf, `F11`, `Esc` und `Alt+F4` sind dann blockiert. `Strg+Alt+Entf`, die Windows-Taste und den Task-Manager kann LightDesk nicht sperren.
-- **Beenden:** Fenster schließen oder *Bearbeiten → System → LightDesk beenden*.
-- **Windows warnt beim ersten Start** („Der Computer wurde durch Windows geschützt“), weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*.
-- **Firewall:** Beim ersten Start den Zugriff für private Netzwerke erlauben, sonst erreichen DJ-PC und Handy den Server nicht.
+### Bedienung
 
-**Aus dem Quellcode oder ohne Bildschirm** (z. B. Mini-PC als reiner Server): Repository klonen, [Node.js](https://nodejs.org) ab Version 22 installieren und `start.bat` oder `./start.sh` ausführen. Die Oberfläche liegt dann unter `http://localhost:8090`. Ohne Bildschirm lässt sich die Rolle aus der Ferne mit PIN wählen.
-
-## Vor dem ersten Einsatz
-
-Die mitgelieferte Show passt zu einem Beispiel-Rigg. Eure Geräte haben fast sicher andere Kanäle und Adressen. In dieser Reihenfolge anpassen:
-
-1. **System:** Art-Net-Ziel eintragen (siehe unten).
-2. **Geräteprofile:** Kanalbelegung mit der Anleitung der Geräte vergleichen. Wichtig ist der Grundwert des Strobe- bzw. Shutter-Kanals: Bei vielen Geräten bedeutet 0 „zu“.
-3. **Raum & Patch:** Adressen und Positionen setzen. Aus den Positionen ergeben sich Reihen und Bahnen für die Lauflichter.
-4. **Bewegungsgrenzen:** jeden Moving Head einmessen. Die Beispielwerte sind nur ein vorsichtiger Bereich um die Mitte. Ob dabei jemand geblendet wird, zeigt erst der Test im Raum.
-5. **Specials → Discokugel:** Heads auf die Kugel richten.
-6. **Showfiles → Speichern unter …**
-
-## Aufbau im Club
-
-```
-DJ-PC (LightDesk, Slave) ──LAN──┐
-                                ├── FOH-PC (LightDesk, Master) ── Art-Net, UDP 6454 ── Node oder USB-Dongle ── DMX
-Handy, Tablet (Browser) ──WLAN──┘
-```
-
-### Netzwerk und IP-Adressen
-
-LightDesk schreibt keinen Adressbereich vor. **Alle Adressen in dieser Anleitung sind Beispiele und frei an das eigene Netz anpassbar**, etwa `192.168.200.x` mit Subnetzmaske `255.255.255.0` oder die bei Lichtnetzen üblichen Bereiche `2.x.x.x` und `10.x.x.x` mit `255.0.0.0`. Wichtig ist nur: feste Adressen, gleiche Subnetzmaske, jede Adresse einmal.
-
-Beispiel für ein Club-Netz:
-
-| Gerät | Adresse |
+| Eingabe | Wirkung |
 | --- | --- |
-| FOH-PC (Master, LightDesk) | `192.168.200.10` |
-| DJ-PC (Slave, LightDesk) | `192.168.200.11` |
-| Art-Net-Node, falls genutzt | `192.168.200.20` |
-| Broadcast, falls kein festes Ziel | `192.168.200.255` |
+| Kachel antippen | Programm, Farbe oder Special wählen |
+| Strobe, Blinder halten | wirkt nur, solange der Finger darauf liegt |
+| Fader ziehen | ändert relativ, beim Antippen springt nichts |
+| TAP im Takt tippen | Tempo von Hand, *Auto-Sync* folgt wieder der Musik |
+| `F11` | Vollbild ein und aus. Gesperrt geht es nur mit PIN oder Muster hinaus |
+| `Tab`, Pfeiltasten | Fader auswählen und verstellen |
 
-Unter *Bearbeiten → System* einstellen:
+### DMX-Tester
 
-- **Netzwerkkarte:** die Karte im Lichtnetz wählen. Das ist wichtig, sobald der PC mehrere hat, z. B. WLAN und Licht-LAN.
-- **Ziel:** am besten die feste IP des Nodes. *Broadcast* berechnet LightDesk selbst aus der gewählten Karte. Für einen USB-Dongle mit Art-Net-Software am selben PC *Dongle an diesem PC* wählen.
+![DMX-Tester](docs/dmx-tester.png)
 
-Universen zählen ab 0, manche Nodes ab 1. USB-DMX-Interfaces ohne Art-Net werden nicht direkt unterstützt.
+*Bearbeiten → DMX-Tester* schickt Werte direkt auf beliebige Kanäle (1–512), auch vom DJ-PC aus.
 
-### Master und Slave
+1. Startkanal und Anzahl der Fader wählen, oder eine Lampe aus dem Patch.
+2. *Test starten* und Dimmer, Farbe, Pan und Tilt einstellen.
+3. *Test beenden / Alle Testwerte zurücksetzen*. Auch das Verlassen der Seite, Sperren oder eine getrennte Verbindung beenden den Test.
 
-Auf beiden PCs läuft dasselbe Programm. Die Rolle steht unter *Bearbeiten → Rolle*. Beide PCs brauchen dieselbe Version.
+> **Vorsicht:** Testwerte umgehen Dimmer, Blackout und Bewegungsgrenzen.
 
-| | Master (FOH-PC) | Slave (DJ-PC) |
+### Eigene Geräteprofile
+
+1. Unter *Bearbeiten → Geräteprofile* ein Profil anlegen und die Kanäle in der Reihenfolge der Geräteanleitung eintragen.
+2. *Test-Startadresse* der Lampe eintragen, z. B. `100`. Jeder Regler wirkt sofort an der Lampe.
+3. Passt ein Wert, *Wert speichern* und benennen: `40–49` = Rot, `0–5` = Strobe aus, `10–19` = Gobo 1.
+
+Die Show nutzt diese Bereiche. „Gobo offen“ oder „Strobe aus“ treffen so bei jedem Gerät den richtigen Wert.
+
+### Mehr
+
+- **[Handbuch](docs/HANDBUCH.md):** Master und Slave, Musik anschließen, Genres, Showfiles, Autostart, PIN vergessen, Start aus dem Quellcode, Entwicklung
+- **Sicherheit:** Strobe-Licht kann epileptische Anfälle auslösen, bitte Gäste darauf hinweisen. Notbeleuchtung und Fluchtwege dürfen nicht von LightDesk abhängen.
+- **Mitmachen:** Geräteprofile für `presets/fixtures.json` sind willkommen. Vor einem Pull Request bitte `npm test` ausführen.
+- **Lizenz:** [MIT](LICENSE)
+
+---
+
+## English
+
+LightDesk runs the lights in clubs and at events in time with the music. It works locally on Windows and Linux, outputs Art-Net and is operated by touchscreen. The DJ picks programs and colours, everything else is locked behind a PIN or pattern.
+
+The interface is in German. Menu names below are given as they appear on screen, with a translation.
+
+> **Pre-release:** covered by automated tests, but not yet proven on a real rig. Please do a test run before your first event.
+
+### Features
+
+- **Music:** detects beat, tempo, breakdowns and drops, and optionally the genre
+- **Show:** programs, colour pool, strobe, blinder and blackout, with separate control of washers and moving heads
+- **Stage:** scenes, mood light and static light, independent of the dance floor
+- **Two PCs:** FOH PC as master, DJ PC as slave, plus phones and tablets in the browser
+- **DMX tester:** check lamps directly by channel, even if they are not patched
+- **Fixture profiles:** test channels live on the lamp and save value ranges
+- **Operation:** opening hours with cleaning light, MIDI controllers, lockable full screen
+- **Portable:** nothing to install, all data stays in the `data/` folder next to the program
+
+### Quick start
+
+1. Download the file from the [releases page](https://github.com/oDerPaul/lightdesk/releases) and put it in a writable folder of its own.
+
+   | System | File | Start |
+   | --- | --- | --- |
+   | Windows 10/11 | `LightDesk-Portable.exe` | double-click |
+   | Linux (x86_64) | `LightDesk-x86_64.AppImage` | `chmod +x LightDesk-x86_64.AppImage`, then `./LightDesk-x86_64.AppImage` |
+
+2. Choose the role: **Master** on the lighting PC (also if you only have one PC), **Slave** on the DJ PC.
+3. Tap *Bearbeiten* (edit). The initial PIN is **1234**, please change it under *System* right away.
+4. Enter the Art-Net target under *System*.
+5. Adapt the fixture profiles (*Geräteprofile*), patch (*Raum & Patch*) and movement limits (*Bewegungsgrenzen*) to your lamps. The included show is only an example.
+
+Windows shows a warning on first start because the file is not signed: choose *More info → Run anyway*. Allow access for private networks in the firewall.
+
+### Network
+
+```
+DJ PC (slave) ─────────LAN──┐
+                            ├── FOH PC (master) ── Art-Net ── node ── DMX
+Phone, tablet (browser) ────┘
+```
+
+The addresses are an example, use any range you like. What matters: fixed addresses, the same subnet mask, and every address used only once.
+
+| Device | IP address | Subnet mask |
 | --- | --- | --- |
-| Licht (Art-Net) | gibt aus, als einziger im Netz | gibt nie etwas aus |
-| Show, Zeitplan, Speichern, MIDI | hier | zeigt und bedient den Stand des Masters |
-| Bearbeiten | mit PIN oder Muster | genauso, mit derselben PIN |
-| Musik | eigener Eingang möglich | eigener Eingang, Analyse läuft am DJ-PC |
-| Handy und Tablet | verbinden sich hier | nicht erreichbar |
+| FOH PC (master) | `192.168.200.10` | `255.255.255.0` |
+| DJ PC (slave) | `192.168.200.11` | `255.255.255.0` |
+| Art-Net node | `192.168.200.20` | `255.255.255.0` |
 
-**Einrichten:** Am DJ-PC *Slave* wählen und die feste IP des Masters eintragen. Ist am Master eine Liste fester Stationen oder ein Zugangscode gesetzt, muss die IP des DJ-PCs dort stehen oder der Code einmal eingegeben werden.
+Phones and tablets open `http://192.168.200.10:8090/mobile`. Enable them first under *Bearbeiten → Mobilgeräte* (mobile devices). If guests share the Wi-Fi, also set up fixed stations or an access code there.
 
-**Bearbeiten an beiden PCs:** Jede Änderung geht an den Master, wird dort gespeichert und erscheint sofort überall. Haben beide gleichzeitig dasselbe geändert, wird die spätere Änderung mit einem Hinweis abgelehnt, statt die erste zu überschreiben. Nur Rolle, Audio-Eingang und Vollbild gelten für den einzelnen PC.
+### Controls
 
-**Verbindung weg:** Das Licht läuft am Master weiter. Der DJ-PC meldet die Trennung und sperrt Bedienung und Bearbeiten, es wird nichts zum Nachreichen gemerkt. Danach holt er sich selbst den aktuellen Stand.
-
-**Master defekt:** Der DJ-PC legt laufend eine Kopie der Show als `Kopie_vom_Master` ab. Zum Einspringen am DJ-PC die Rolle auf *Master* stellen, unter *Showfiles* die Kopie laden und unter *System* das Art-Net-Ziel eintragen. Den alten Master erst wieder starten, wenn einer der beiden Slave ist, sonst senden beide.
-
-### Musik anschließen
-
-Unter *Bearbeiten → Musik & Ruhephasen* den Eingang wählen und die Analyse starten. Der Pegel daneben zeigt sofort, ob Ton ankommt. Die Station merkt sich die Wahl und startet die Analyse künftig selbst.
-
-- **Line-In oder USB-Audio,** z. B. vom Mischpult.
-- **Desktop-Audio:** alles, was dieser PC gerade abspielt. Klappt mit dem fertigen Programm unter Windows und Linux (PulseAudio oder PipeWire) ohne Kabel. Chrome und Edge unter Windows fragen dafür nach jedem Neuladen nach der Bildschirmfreigabe, dort „Systemaudio“ einschalten. Browser unter Linux liefern kein Desktop-Audio.
-
-Als *Taktgeber* gilt der DJ-PC oder der FOH-PC. Läuft die Analyse auf beiden, springt nach etwa zwei Sekunden der andere ein, wenn der gewählte ausfällt.
-
-So verhält sich die Show:
-
-
-- **Auto-Sync** folgt der erkannten BPM. Tippen auf TAP oder ±1 übernimmt von Hand.
-- **Ruhephase:** Bleiben Bass und Beat einige Sekunden aus, bleiben ein schwaches Grundlicht und wenige weiße Beams. In langen Pausen wird es fast dunkel, nur beim DJ steht noch ein Beam.
-- **Drop:** Mit dem Beat geht sofort die ganze Fläche an und fällt nach einigen Beats ins Muster zurück.
-- **Phrasen:** Farben und Muster wechseln alle 16 oder 32 Beats oder beim Drop, nicht auf jedem Schlag.
-- **BPM-Kurve** oben: Tempo und Energie der letzten 20 Minuten, Ruhephasen blau.
-- **Signalausfall:** Liefert keine Quelle mehr Ton, läuft die Show mit der letzten BPM weiter.
-
-Ohne Browser geht es mit dem Audio-Helper (benötigt [ffmpeg](https://ffmpeg.org)):
-
-```
-node tools/audio-helper.js --list
-node tools/audio-helper.js --url ws://192.168.200.10:8090/ws --device "Line In (USB Audio)"
-# Desktop-Audio unter Linux ohne LightDesk-Programm
-parec -d @DEFAULT_MONITOR@ --format=s16le --channels=1 --rate=44100 | node tools/audio-helper.js --stdin --url ws://192.168.200.10:8090/ws
-```
-
-### Handy und Tablet
-
-`http://192.168.200.10:8090/mobile` öffnen. Die Freigabe ist anfangs aus und wird unter *Bearbeiten → Mobilgeräte* eingeschaltet, getrennt für Club- und Szenenbedienung. Internet ist nicht nötig.
-
-> **Wenn Gäste im selben WLAN sind:** Trage die IP des DJ-PCs als *feste Station* ein oder setze einen *Zugangscode*. Ohne eines von beiden kann jedes Gerät im Netz die normale DJ-Oberfläche öffnen. Besser ist ein eigenes Netz für die Technik, denn Art-Net selbst kennt keinen Schutz und die Verbindung ist unverschlüsselt.
-
-### Autostart
-
-Für die fertigen Programme genügt eine Verknüpfung im Autostart des Systems. Für den Betrieb aus dem Quellcode:
-
-- Windows: `powershell -ExecutionPolicy Bypass -File scripts\windows\autostart.ps1` (entfernen mit `-Remove`)
-- Linux: `sudo scripts/linux/install-service.sh` (entfernen mit `--remove`)
-
-## Bedienung
-
-| Bereich | Verhalten |
+| Input | Effect |
 | --- | --- |
-| Genre | Passt Tempo, Überblendung, Strobe und Ruhephasen an die Musik an (siehe unten). *Auto* erkennt den Stil selbst. |
-| PEAK | Für 20 Sekunden mehr Licht und Bewegung. Noch einmal tippen beendet es. |
-| Programme | In fünf Gruppen, Wechsel mit Überblendung. *Auto-Mix* wechselt nach einer einstellbaren Zahl von Beats selbst. |
-| Auswahl gilt für | Programme und Farben für alles, nur für Washer oder nur für Heads. So laufen zwei Programme gleichzeitig. |
-| Farb-Pool | Mehrere Farben gleichzeitig wählen. Programme mit dem Schild *Pool* nutzen sie, alle anderen behalten ihre festen Farben. |
-| Override | Färbt alles in einer Farbe, bis die Zeit abläuft. Das Muster läuft weiter. |
-| Washer, Heads | Eigener Dimmer je Gruppe. Pause friert die Gruppe ein, auch der Auto-Mix lässt sie dann in Ruhe. |
-| Specials | Strobe und Blinder wirken sofort und nur solange gehalten. Discokugel und Blackouts schalten um. |
-| Grundlicht | Parkt den Floor in ruhigem Licht. Die Bühne bleibt frei. Noch einmal tippen oder ein Programm wählen gibt ihn zurück. |
-| Szenen / Show | Szenen für Bühne oder Fasching mit *Zurück* und *Weiter*. |
-| Bühne | Eigener Dimmer. *Läuft mit Floor* oder *Unabhängig*. |
+| Tap a tile | selects a program, colour or special |
+| Hold strobe or blinder | active only while your finger is on it |
+| Drag a fader | relative change, touching it never makes the light jump |
+| Tap TAP to the beat | sets the tempo by hand, *Auto-Sync* follows the music again |
+| `F11` | full screen on and off. When locked, leaving it needs the PIN or pattern |
+| `Tab`, arrow keys | select and move faders |
 
-Override und Specials können nach einer eingestellten Zeit von selbst enden, der Balken im Button zeigt den Rest. Lässt eine Station die Verbindung fallen, endet ein gehaltener Strobe von selbst.
+### DMX tester
 
-**Was gewinnt?** Von unten nach oben: Programm → Override → Grundlicht → Szene → Discokugel → Standlicht → Strobe/Blinder (nicht auf Standlicht) → Blackout (außer Lampen mit „Bei Blackout anlassen“). Außerhalb der Betriebszeit ersetzt Putzlicht oder Standby alles.
+*Bearbeiten → DMX-Tester* sends values straight to any channels (1–512), from the DJ PC too.
 
-### Genres
+1. Choose the start channel (*Startkanal*) and number of faders (*Anzahl Fader*), or a patched lamp.
+2. Tap *Test starten* (start test) and set dimmer, colour, pan and tilt.
+3. Tap *Test beenden / Alle Testwerte zurücksetzen* (end test and reset all values). Leaving the page, locking or losing the connection also ends the test.
 
-| Profil | Verhalten | *Auto* wählt es bei |
-| --- | --- | --- |
-| MIX | die allgemeinen Einstellungen, alle Programme | allem, was sonst nicht passt |
-| HOUSE / TECHNO | lange, weiche Bewegungen, zwei Farben oder Weiß | 118–136 BPM |
-| DnB CHILL | halbes Tempo, schwebende Flächen, Strobe halb so stark | 160–185 BPM, gebrochener Beat, wenig Bass |
-| DnB NEURO | harte Beam-Schnitte, kurzer Strobe beim Drop, stehende Beams in Ruhephasen | 160–185 BPM, gebrochener Beat, viel Bass |
-| HARDTEKK | schnelle Chaser in Rot/Weiß, Strobe beim Drop und bei viel Bass | 145–200 BPM, gerader Beat |
+> **Careful:** test values bypass dimmers, blackout and movement limits.
 
-- *Auto* braucht etwa eine halbe Minute Musik und bleibt mindestens 45 Sekunden bei einem Profil. Halb oder doppelt gemessenes Tempo rechnet es um. Ein Tipp auf ein Genre schaltet *Auto* ab.
-- Ein Tipp auf ein Genre startet auch ein passendes Programm. *Auto* wechselt Programme nur, wenn der Auto-Mix läuft.
-- Alles ist unter *Bearbeiten → Genres* einstellbar. Bei laufender Musik stehen dort die Messwerte. Die Grenzen sind an künstlichen Signalen abgestimmt und müssen vermutlich an echte Musik angepasst werden.
-- Automatische Strobe-Akzente dauern höchstens eine Sekunde, haben mindestens 16 Beats Abstand und kommen nie in Ruhephasen. Ganz abschalten: *Bearbeiten → System → Strobe*.
+### Your own fixture profiles
 
-**Zeitplan:** Öffnet und schließt den Floor zu festen Zeiten, anfangs ausgeschaltet. Vor dem Schließen läuft ein Countdown. Verlängern geht nur mit PIN oder Muster.
+1. Create a profile under *Bearbeiten → Geräteprofile* and enter the channels in the order given in the lamp's manual.
+2. Enter the lamp's address as *Test-Startadresse*, e.g. `100`. Every slider now acts on the lamp at once.
+3. When a value fits, tap *Wert speichern* (save value) and name it: `40–49` = red, `0–5` = strobe off, `10–19` = gobo 1.
 
-**MIDI:** Gerät am Lichtrechner einstecken, dann unter *Bearbeiten → MIDI* auf *Learn* tippen und den Regler oder die Taste bedienen. Fader greifen erst, wenn sie den aktuellen Wert erreichen.
+The show uses these ranges, so "gobo open" or "strobe off" hits the right value on every fixture.
 
-## Daten und Showfiles
+### More
 
-Alles liegt im Ordner `data/` neben dem Programm, nichts in der Registry, in `%APPDATA%` oder `~/.config`. Zum Umziehen Programm und `data/` zusammen auf einen anderen PC oder USB-Stick kopieren. Beide Programme können denselben Ordner nutzen: `.exe` und `.AppImage` nebeneinander legen. Nur kopieren, wenn LightDesk beendet ist.
-
-**Nach einem Update:** Eine vorhandene Show behält ihre Programme. Die neuen kommen mit der Beispielshow unter *Showfiles*. Die eigene Show vorher speichern.
-
-| Datei | Inhalt |
-| --- | --- |
-| `data/shows/*.ldshow.json` | Showfiles: Geräte, Patch, Raum, Grenzen, Programme, Genres, Farben, Specials, Szenen, Stand- und Grundlicht |
-| `data/show.json` | Arbeitskopie. Jede Änderung landet sofort hier, im Showfile erst mit *Speichern* |
-| `data/backups/` | die letzten fünf Stände je Show |
-| `data/system.json` | Rolle, Art-Net, PIN (als Hash), Zeitplan, Mobilfreigabe, Musik |
-| `data/app/`, `data/lightdesk.log` | Fensterdaten und Protokoll des Programms, können gelöscht werden |
-| `data/lineup.txt`, `data/midi-map.json`, `data/state.json` | Lineup, MIDI-Belegung, letzter Bedienzustand |
-
-Beim Start entpacken sich beide Programme vorübergehend in den Temp-Ordner des Systems. Manche Linux-Systeme hängen Sticks mit `noexec` ein, dann den Ordner auf die Festplatte kopieren.
-
-PIN vergessen: LightDesk beenden, in `data/system.json` den ganzen Block `"auth": { … },` löschen und neu starten. Danach gilt wieder 1234. Aus dem Quellcode geht auch `npm run reset-pin`.
-
-## Sicherheit im Betrieb
-
-- Strobe-Licht kann epileptische Anfälle auslösen. Gäste am Eingang darauf hinweisen und die örtlichen Vorschriften beachten. Die Genres DnB NEURO und HARDTEKK sowie PEAK bei HOUSE / TECHNO lösen kurze Strobes selbst aus.
-- LightDesk ist keine Sicherheitstechnik. Notbeleuchtung und Fluchtwege dürfen nicht davon abhängen, auch nicht über das Standlicht.
-- Beim Beenden sendet LightDesk ein letztes Bild ohne Strobe und Nebel. Was Lampen ohne Signal tun, bestimmt der Node.
-
-## Einstellungen beim Start
-
-| Umgebungsvariable | Standard | Zweck |
-| --- | --- | --- |
-| `LIGHTDESK_PORT` | `8090` | Port der Weboberfläche |
-| `LIGHTDESK_HOST` | `0.0.0.0` | `127.0.0.1` sperrt den Zugriff aus dem Netz. Ein Slave ist immer nur am eigenen PC erreichbar. |
-| `LIGHTDESK_DATA` | `data/` neben dem Programm | anderer Datenordner |
-| `LIGHTDESK_KIOSK=1` | aus | startet gleich im Vollbild, z. B. für den Autostart |
-| `LIGHTDESK_ROLE`, `LIGHTDESK_MASTER` | aus `data/system.json` | Rolle fest vorgeben: `master` oder `slave`, dazu z. B. `192.168.200.10:8090` |
-| `LIGHTDESK_ARTNET=off`, `LIGHTDESK_MIDI=off` | an | zum Ausprobieren ohne Anlage |
-| `LIGHTDESK_TIMER_SLACK_MS` | Windows `16`, Linux `1.5` | Windows-Timer sind ungenau, deshalb wartet LightDesk dort aktiv und belegt dafür knapp die Hälfte eines CPU-Kerns. Kleinere Werte sparen Leistung, der Takt schwankt dann. |
-
-HTTPS: Zertifikat als `data/tls/cert.pem` und `data/tls/key.pem` ablegen. Ein Slave kann sich mit einem HTTPS-Master noch nicht verbinden. `/api/health` liefert den Zustand für eine Überwachung.
-
-## Entwicklung
-
-```
-desktop/  Programmhülle (Electron), startet den Server als eigenen Prozess
-server/   Engine, Art-Net, WebSocket, Speicherung   (Node.js, einzige Pflicht-Abhängigkeit: ws)
-shared/   Beat-Erkennung, läuft im Browser und im Audio-Helper
-public/   Oberfläche ohne Framework und ohne Build-Schritt
-presets/  Beispielshow und Geräteprofile
-tests/    npm test
-```
-
-Die Programme baut `npm ci && npm run build` nach `dist/`, jeweils für das eigene System. Ein Tag `v…` baut über GitHub Actions beide und hängt sie an ein Release.
-
-Neue Geräteprofile in `presets/fixtures.json` sind als Beitrag willkommen. Bitte vor einem Pull Request `npm test` ausführen.
-
-## Lizenz
-
-[MIT](LICENSE)
+- **[Manual](docs/HANDBUCH.md) (German):** master and slave, connecting music, genres, show files, autostart, forgotten PIN, running from source, development
+- **Safety:** strobe light can trigger epileptic seizures, please warn your guests. Emergency lighting and escape routes must not depend on LightDesk.
+- **Contributing:** fixture profiles for `presets/fixtures.json` are welcome. Please run `npm test` before opening a pull request.
+- **License:** [MIT](LICENSE)

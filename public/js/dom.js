@@ -25,13 +25,13 @@ export function notice(text, level = 'info', ms = 5000) {
 }
 
 /** Full-size touch fader. Relative drag, so touching it never makes the light jump. */
-export function fader({ label, get, set, id, vertical = false }) {
+export function fader({ label, get, set, id, vertical = false, format = pct, step = 0.05 }) {
   const fill = h('div', { class: 'fader-fill' });
   const value = h('span', { class: 'fader-value' });
   const el = h('div', { class: `fader${vertical ? ' vertical' : ''}`, id, role: 'slider', tabIndex: 0, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100 },
     fill, h('span', { class: 'fader-label' }, label), value);
   let drag = null; let last = 0; let queued = null;
-  const show = (v) => { el.style.setProperty('--v', v); value.textContent = pct(v); el.setAttribute('aria-valuenow', Math.round(v * 100)); };
+  const show = (v) => { el.style.setProperty('--v', v); value.textContent = format(v); el.setAttribute('aria-valuenow', Math.round(v * 100)); el.setAttribute('aria-valuetext', format(v)); };
   const push = (v) => { // at most 40 updates per second, the final value always arrives
     clearTimeout(queued);
     const wait = 25 - (performance.now() - last);
@@ -47,7 +47,7 @@ export function fader({ label, get, set, id, vertical = false }) {
   const end = () => { drag = null; el.classList.remove('drag'); };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('keydown', (e) => {
-    const d = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key];
+    const d = { ArrowUp: step, ArrowRight: step, ArrowDown: -step, ArrowLeft: -step }[e.key];
     if (d) { e.preventDefault(); change(get() + d); }
   });
   el.update = () => { if (!drag) show(get()); };

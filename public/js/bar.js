@@ -27,8 +27,8 @@ export function statusBar(el, { isEditing }) {
     source.textContent = `BPM ${heard ? 'AUDIO' : s.autoSync ? 'AUTO, KEIN SIGNAL' : s.tempoSource === 'tap' ? 'TAP' : 'MANUELL'}`;
     source.classList.toggle('warn', s.autoSync && !heard);
     const from = s.audio && { slave: 'DJ-PC', local: s.hadSlave ? 'FOH-PC' : '' }[s.audio.kind];
-    phase.textContent = s.plan.closed ? '' : s.calm ? 'Ruhephase' : s.signal === 'ok' ? `Beat ${from ? `vom ${from}` : 'läuft'}` : '';
-    phase.classList.toggle('calm', s.calm); phase.classList.toggle('warn', Boolean(s.audio?.fallback)); phase.title = s.audio?.fallback ? 'Die bevorzugte Audio-Quelle fehlt, die andere ist eingesprungen.' : '';
+    phase.textContent = s.dmxTest ? 'DMX-Test läuft' : s.plan.closed ? '' : s.calm ? 'Ruhephase' : s.signal === 'ok' ? `Beat ${from ? `vom ${from}` : 'läuft'}` : '';
+    phase.classList.toggle('calm', s.calm); phase.classList.toggle('warn', Boolean(s.audio?.fallback || s.dmxTest)); phase.title = s.dmxTest ? 'Eine Station gibt im Bearbeiten-Modus Testwerte aus.' : s.audio?.fallback ? 'Die bevorzugte Audio-Quelle fehlt, die andere ist eingesprungen.' : '';
     lock.textContent = S.edit ? 'Sperren' : 'Bearbeiten';
     lock.classList.toggle('accent', S.edit); lock.hidden = !S.access.edit;
     planUpdate();

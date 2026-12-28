@@ -9,7 +9,7 @@ import { History, STEP_MS } from './history.js';
 import { Monitor } from './monitor.js';
 import { BUTTONS, FADERS, Midi, parseMidiMap } from './midi.js';
 import { Schedule } from './schedule.js';
-import { LINEUP_MAX, SHOW_SECTIONS, SPEEDS, parseRuntime, parseSchedule, parseSettings, parseShow, parseStageLook, parseSystem, patchConflicts } from './schema.js';
+import { LINEUP_MAX, SHOW_SECTIONS, SPEEDS, parseDmxTest, parseRuntime, parseSchedule, parseSettings, parseShow, parseStageLook, parseSystem, patchConflicts } from './schema.js';
 import { networks } from './network.js';
 import { ShowFiles, showName } from './shows.js';
 import { Store } from './store.js';
@@ -525,6 +525,7 @@ export class App {
         })));
         return;
       }
+      case 'dmx': return this.engine.setDmxTest(client.id, parseDmxTest(m));
       default: throw new Error('Unbekannte Änderung');
     }
   }
