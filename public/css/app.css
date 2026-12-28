@@ -67,8 +67,8 @@ h2 { font-size: 0.95em; font-weight: 600; color: var(--dim); }
 
 /* the desk shows as many direct buttons as fit; below a finger's height the area scrolls instead */
 .club .grid { grid-auto-rows: minmax(46px, 1fr); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #4a515c transparent; }
-.grid.fit { grid-template-columns: repeat(auto-fill, minmax(clamp(124px, 9.5vw, 190px), 1fr)); } .grid.fit.dense { grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 7vw, 150px), 1fr)); gap: 6px; }
-.club .tile { padding: 5px 8px; } .club .tile .name { font-size: 1em; } .club .grid.dense .tile .name { font-size: 0.9em; line-height: 1.1; } .club .grid.dense .hint { display: none; } .club .tile.program .left { right: 6px; bottom: 3px; font-size: 0.7em; }
+.grid.fit { grid-template-columns: repeat(auto-fill, minmax(clamp(124px, 9.5vw, 190px), 1fr)); } .grid.fit.dense { grid-template-columns: repeat(auto-fill, minmax(clamp(82px, 6vw, 150px), 1fr)); gap: 6px; }
+.club .tile { padding: 5px 8px; } .club .tile .name { font-size: 1em; } .club .grid.dense .tile { padding: 5px 6px; } .club .grid.dense .tile .name { font-size: 0.86em; line-height: 1.1; } .club .grid.dense .hint { display: none; } .club .tile.program .left { right: 6px; bottom: 3px; font-size: 0.7em; }
 .club .tile.overlay { padding: 5px 6px; } .club .tile.overlay .name { font-size: 0.86em; line-height: 1.1; } .club .tile.overlay .swatch { flex: 0 1 30%; min-height: 7px; margin-bottom: 2px; } .club .tile.overlay .left { display: none; }
 .club .tile .name { overflow-wrap: break-word; } .club .stack .area { min-width: 0; }
 .club .area-note { padding: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .club .stack .area > header { min-height: 28px; gap: 8px; }

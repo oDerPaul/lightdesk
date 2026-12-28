@@ -5,6 +5,7 @@ import { check, chip, color, colorList, form, hasChannel, limitsOf, num, pad, ra
 import { listPage } from './list.js';
 
 const LIGHTS = [['static', 'Dauerlicht'], ['chase', 'Lauflicht'], ['pingpong', 'Ping-Pong'], ['wave', 'Welle'], ['pulse', 'Puls'], ['alternate', 'Wechsel (Schachbrett)'], ['sparkle', 'Funkeln'], ['accent', 'Einzelblitze']];
+const FORMS = [['auto', 'wechselt von selbst'], ['pair', 'zwei Lampen links / rechts'], ['rail', 'eine Bahn'], ['rails', 'zwei Bahnen'], ['row', 'eine Reihe'], ['rows', 'zwei Reihen'], ['diagonal', 'Diagonale'], ['corners', 'vier Ecken'], ['all', 'alle Lampen, ohne Begrenzung']];
 const DIRS = [['front-back', 'vorne → hinten'], ['back-front', 'hinten → vorne'], ['left-right', 'links → rechts'], ['right-left', 'rechts → links'], ['center-out', 'Mitte → außen'], ['out-center', 'außen → Mitte'], ['diagonal', 'diagonal vorne links → hinten rechts'], ['diagonal-back', 'diagonal hinten links → vorne rechts'], ['rings', 'Ringe innen → außen']];
 const MODES = [['static', 'nur erste Farbe'], ['split', 'innen gegen außen'], ['rows', 'je Reihe'], ['rails', 'je Bahn'], ['cycle', 'alle zusammen im Wechsel'], ['gradient', 'fließender Verlauf'], ['checker', 'Schachbrett']];
 const MOTIONS = [['hold', 'Stillstand'], ['sweep', 'Schwenk'], ['fan', 'Fächer außen ↔ innen'], ['wave', 'Welle vorne → hinten'], ['circle', 'Kreis'], ['eight', 'Acht'], ['beat-positions', 'Positionen im Beat'], ['cross-fan', 'Kreuz-Fächer'], ['tunnel', 'Tunnel vorne → hinten']];
@@ -14,7 +15,7 @@ const beats = (label, v, set, max = 128) => num(label, v, set, { min: 0.25, max,
 function layer(title, l, set, extra) {
   const light = (c) => set({ light: { ...l.light, ...c } }); const t = l.light.type;
   return h('div', {}, h('h3', {}, title), form(
-    range('Helligkeit', l.level, (level) => set({ level })), select('Lichteffekt', t, LIGHTS, (type) => light({ type })),
+    range('Helligkeit', l.level, (level) => set({ level })), select('Lichteffekt', t, LIGHTS, (type) => light({ type })), select('Welche Lampen', l.formation, FORMS, (formation) => set({ formation })),
     ['chase', 'pingpong', 'wave'].includes(t) ? select('Richtung', l.light.direction, DIRS, (direction) => light({ direction })) : null,
     t !== 'static' ? beats(['chase', 'pingpong'].includes(t) ? 'Beats pro Schritt' : 'Dauer in Beats', l.light.beats, (v) => light({ beats: v }), 64) : null,
     ['chase', 'pingpong', 'sparkle', 'accent'].includes(t) ? num('Nachleuchten', l.light.tail, (tail) => light({ tail }), { min: 0, max: 8, step: 0.25 }) : null,
@@ -71,13 +72,15 @@ const YES = (v) => (v === null || v === undefined ? '' : v);
 const ACCENTS = [['none', 'keine'], ['drop', 'beim Drop'], ['bass', 'beim Drop und bei viel Bass']];
 const genres = (ctx) => {
   const live = h('p', { class: 'note' });
-  const page = listPage({ section: 'genres', max: 6, keepOne: true, addLabel: 'Genre', create: (id) => ({ id, name: 'Neu' }), detail: (g, set) => {
+  const page = listPage({ section: 'genres', max: 8, keepOne: true, addLabel: 'Genre', create: (id) => ({ id, name: 'Neu' }), detail: (g, set) => {
     const calm = (k, v) => set((x) => { const c = { ...x.calm, [k]: v }; if (v === null) delete c[k]; return { ...x, calm: c }; });
     const own = (label, k, o) => num(label, YES(g.calm[k]), (v) => calm(k, v), { ...o, empty: `Standard (${S.settings.calm[k]})` });
+    const share = (label, k, min) => num(label, g.look[k] === undefined ? '' : Math.round(g.look[k] * 100), (v) => set((x) => { const look = { ...x.look, [k]: v / 100 }; if (v === null) delete look[k]; return { ...x, look }; }), { min, max: 100, step: 5, empty: `Standard (${Math.round(S.settings.look[k] * 100)})` });
     const accent = (c) => set({ accent: { ...g.accent, ...c } }); const auto = (c) => set({ auto: { ...g.auto, ...c } });
     return h('div', {}, form(text('Name auf dem Knopf', g.name, (name) => set({ name }), { maxLength: 16 }), num('Überblendzeit in s', g.fade, (fade) => set({ fade }), { min: 0.5, max: 15, step: 0.5, empty: `Standard (${S.settings.fades.default})` }),
       num('Phrase in Beats', YES(g.phrase), (phrase) => set({ phrase }), { min: 8, max: 256, step: 8, empty: 'je Programm' }), select('Tempo der Lichteffekte', g.tempo, [[0.5, 'halb'], [1, 'normal'], [2, 'doppelt']], (tempo) => set({ tempo })),
       num('Tempo der Heads (1 = normal)', g.speed, (speed) => set({ speed }), { min: 0.1, max: 2, step: 0.1 }), num('Größe der Bewegungen (1 = normal)', g.size, (size) => set({ size }), { min: 0.1, max: 1.5, step: 0.1 }), range('Beat-Puls ruhiger Muster', g.groove, (groove) => set({ groove }))),
+    h('h3', {}, 'Dichte und Helligkeit'), form(share('Höchstens so viele Lampen gleichzeitig (%)', 'density', 10), share('Washer höchstens (%)', 'wash', 5), share('Moving Heads höchstens (%)', 'heads', 5)),
     h('h3', {}, 'Programme'), h('p', { class: 'note' }, 'Zwischen diesen wechselt der Auto-Mix. Ohne Auswahl: alle mit „Im Auto-Mix verwenden“.'),
     h('div', { class: 'chips' }, S.show.programs.map((p) => chip(p.name, g.programs.includes(p.id), (on) => set({ programs: on ? [...g.programs, p.id] : g.programs.filter((x) => x !== p.id) })))),
     h('h3', {}, 'Strobe und Blinder'), form(range('Stärke der Strobe- und Blinder-Tasten', g.flash, (flash) => set({ flash })), select('Automatische Akzente', g.accent.on, ACCENTS, (on) => accent({ on })), check('Kurzer Strobe beim Start von Peak', g.peakStrobe, (peakStrobe) => set({ peakStrobe })),

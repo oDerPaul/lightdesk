@@ -1,6 +1,6 @@
 {
   "format": "lightdesk-show",
-  "version": 2,
+  "version": 3,
   "name": "Club 4 Bahnen",
   "room": {
     "frontLabel": "FOH",
@@ -938,7 +938,7 @@
         },
         "gobo": "",
         "goboRotation": 0,
-        "colorSource": "fixed"
+        "colorSource": "pool"
       },
       "category": "combo",
       "phrase": 16
@@ -1222,7 +1222,7 @@
         },
         "colors": [
           "#ff1430",
-          "#ffffff"
+          "#0a28ff"
         ],
         "colorMode": "cycle",
         "colorBeats": 16,
@@ -1238,8 +1238,8 @@
           "min": 0.5
         },
         "colors": [
-          "#ff0a14",
-          "#ffffff"
+          "#ff9000",
+          "#ff0a14"
         ],
         "colorMode": "cycle",
         "colorBeats": 32,
@@ -1307,7 +1307,7 @@
         },
         "gobo": "",
         "goboRotation": 0,
-        "colorSource": "fixed"
+        "colorSource": "pool"
       },
       "category": "combo",
       "phrase": 16
@@ -1363,7 +1363,7 @@
         },
         "gobo": "",
         "goboRotation": 0,
-        "colorSource": "fixed"
+        "colorSource": "pool"
       },
       "category": "combo",
       "phrase": 32
@@ -1862,7 +1862,7 @@
         "colorSource": "fixed",
         "colors": [
           "#00d8ff",
-          "#ffffff"
+          "#8020ff"
         ],
         "colorMode": "cycle",
         "colorBeats": 32
@@ -1879,7 +1879,7 @@
         "colorSource": "fixed",
         "colors": [
           "#00d8ff",
-          "#ffffff"
+          "#ff10b0"
         ],
         "colorMode": "cycle",
         "colorBeats": 32,
@@ -1899,7 +1899,7 @@
     {
       "id": "tekk-chaser",
       "name": "Tekk Chaser",
-      "hint": "Rot / Weiß / Schwarz",
+      "hint": "Rot / Orange / Schwarz",
       "category": "looks",
       "auto": false,
       "phrase": 16,
@@ -1915,7 +1915,7 @@
         "colorSource": "fixed",
         "colors": [
           "#ff0008",
-          "#ffffff"
+          "#ff6000"
         ],
         "colorMode": "cycle",
         "colorBeats": 32
@@ -1983,8 +1983,8 @@
         },
         "colorSource": "fixed",
         "colors": [
-          "#ffffff",
-          "#ff0000"
+          "#ff0000",
+          "#ffffff"
         ],
         "colorMode": "cycle",
         "colorBeats": 32,
@@ -3368,6 +3368,517 @@
           "tilt": 0
         }
       }
+    },
+    {
+      "id": "dunkel-spots",
+      "name": "Zwei Akzente",
+      "hint": "dunkler Boden, zwei langsame Spots",
+      "category": "combo",
+      "auto": true,
+      "phrase": 32,
+      "fade": null,
+      "wash": {
+        "level": 0.4,
+        "light": {
+          "type": "wave",
+          "direction": "front-back",
+          "beats": 16,
+          "tail": 1,
+          "min": 0.4
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff0a14",
+          "#0a28ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0.8,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff9000",
+          "#00e5ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "sweep",
+          "beats": 64,
+          "size": 0.6,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "pair"
+      }
+    },
+    {
+      "id": "w-bahn",
+      "name": "Eine Bahn",
+      "hint": "nur eine Bahn Washer, Rot oder Blau",
+      "category": "wash",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.3
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff0a14",
+          "#0a28ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "formation": "rail"
+      },
+      "heads": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8,
+        "motion": {
+          "type": "hold",
+          "beats": 16,
+          "size": 0,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0
+      }
+    },
+    {
+      "id": "h-paar",
+      "name": "Zwei Spots",
+      "hint": "nur links und rechts",
+      "category": "heads",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "pool",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "fan",
+          "beats": 32,
+          "size": 0.8,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "pair"
+      }
+    },
+    {
+      "id": "h-diagonal",
+      "name": "Diagonale Blau / Cyan",
+      "hint": "schräger Beam-Fächer",
+      "category": "heads",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.4
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#0030ff",
+          "#00e5ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "fan",
+          "beats": 16,
+          "size": 0.9,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "diagonal"
+      }
+    },
+    {
+      "id": "disco-fever",
+      "name": "Disco Fever",
+      "hint": "Rot, Gelb, Blau im Wechsel",
+      "category": "combo",
+      "auto": false,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "alternate",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.35
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff0a14",
+          "#ffc800",
+          "#0a28ff"
+        ],
+        "colorMode": "checker",
+        "colorBeats": 32,
+        "formation": "all"
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.4
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffe000",
+          "#ff0010",
+          "#0030ff"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "fan",
+          "beats": 8,
+          "size": 0.9,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "all"
+      }
+    },
+    {
+      "id": "disco-boden",
+      "name": "Disco-Boden",
+      "hint": "wie der Leuchtboden von früher",
+      "category": "combo",
+      "auto": false,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "sparkle",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.3
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff10b0",
+          "#00d8ff",
+          "#ffc800"
+        ],
+        "colorMode": "checker",
+        "colorBeats": 32,
+        "formation": "all"
+      },
+      "heads": {
+        "level": 0.9,
+        "light": {
+          "type": "chase",
+          "direction": "left-right",
+          "beats": 1,
+          "tail": 1.5,
+          "min": 0.25
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff00c8",
+          "#00e5ff",
+          "#ffe000"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "circle",
+          "beats": 16,
+          "size": 0.8,
+          "spread": 1,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "all"
+      }
+    },
+    {
+      "id": "disco-pink",
+      "name": "Pink / Türkis",
+      "hint": "Diagonale im Takt",
+      "category": "combo",
+      "auto": false,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "chase",
+          "direction": "diagonal",
+          "beats": 1,
+          "tail": 3,
+          "min": 0.25
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00d8ff",
+          "#ff10b0"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32,
+        "formation": "auto"
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "alternate",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.2
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff00c8",
+          "#00e5ff"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "eight",
+          "beats": 16,
+          "size": 0.8,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "auto"
+      }
+    },
+    {
+      "id": "disco-sonne",
+      "name": "Orange / Magenta",
+      "hint": "warme Wellen",
+      "category": "combo",
+      "auto": false,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "wave",
+          "direction": "front-back",
+          "beats": 4,
+          "tail": 1,
+          "min": 0.3
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff7a00",
+          "#ff10b0"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "formation": "auto"
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 2,
+          "tail": 1,
+          "min": 0.45
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff7a00",
+          "#ff00c8"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "sweep",
+          "beats": 16,
+          "size": 0.9,
+          "spread": 1,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "auto"
+      }
+    },
+    {
+      "id": "disco-neon",
+      "name": "Neon",
+      "hint": "Grün, Magenta, Blau",
+      "category": "combo",
+      "auto": false,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pingpong",
+          "direction": "left-right",
+          "beats": 1,
+          "tail": 2,
+          "min": 0.25
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00ff50",
+          "#ff10b0",
+          "#0a28ff"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32,
+        "formation": "all"
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.35
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00ff30",
+          "#ff00c8",
+          "#0030ff"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "cross-fan",
+          "beats": 8,
+          "size": 0.9,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "formation": "all"
+      }
     }
   ],
   "overlays": [
@@ -4124,7 +4635,11 @@
         "faecher",
         "w-mitte",
         "gegenlauf",
-        "h-welle-cm"
+        "h-welle-cm",
+        "dunkel-spots",
+        "w-bahn",
+        "h-paar",
+        "h-diagonal"
       ],
       "accent": {
         "on": "none",
@@ -4189,8 +4704,11 @@
       "programs": [
         "dnb-neuro",
         "beat-punkte",
-        "x-techno",
-        "h-spots"
+        "h-spots",
+        "cyber",
+        "techno-puls",
+        "w-bahn",
+        "h-paar"
       ],
       "accent": {
         "on": "drop",
@@ -4229,7 +4747,11 @@
       "programs": [
         "tekk-chaser",
         "tekk-hammer",
-        "x-techno"
+        "techno-puls",
+        "feuer",
+        "beat-punkte",
+        "w-bahn",
+        "h-diagonal"
       ],
       "accent": {
         "on": "bass",
@@ -4251,6 +4773,47 @@
       },
       "id": "hardtekk",
       "name": "HARDTEKK"
+    },
+    {
+      "fade": 1.5,
+      "speed": 1,
+      "size": 1,
+      "tempo": 1,
+      "phrase": 16,
+      "flash": 1,
+      "groove": 0.35,
+      "peakStrobe": false,
+      "programs": [
+        "disco-fever",
+        "h-paar",
+        "disco-boden",
+        "w-bahn",
+        "disco-pink",
+        "h-spots",
+        "disco-neon",
+        "disco-sonne"
+      ],
+      "accent": {
+        "on": "none",
+        "type": "strobe",
+        "level": 0.8,
+        "rate": 8
+      },
+      "calm": {},
+      "look": {
+        "wash": 0.85,
+        "heads": 0.85
+      },
+      "auto": {
+        "minBpm": 100,
+        "maxBpm": 117,
+        "minKicks": 0.85,
+        "maxKicks": 4,
+        "minBass": 0,
+        "maxBass": 1
+      },
+      "id": "disco",
+      "name": "DISCO"
     }
   ]
 }

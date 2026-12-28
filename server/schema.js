@@ -4,6 +4,7 @@ import { parseNode } from './node.js';
 import { DEFAULT_GENRES } from '../shared/genres.js';
 import { GAIN_MAX } from '../shared/beat-detector.js';
 import { SHOW_VERSION, upgradeShow } from './upgrade.js';
+import { FORMATIONS } from './formation.js';
 import { isPort } from './usbdmx.js';
 import { RANGE_TYPES } from '../shared/ranges.js';
 import { defaultAuth, parseAuth } from './auth.js';
@@ -25,7 +26,7 @@ export const MOTION_TYPES = ['hold', 'sweep', 'fan', 'wave', 'circle', 'eight', 
 export const SPECIAL_TYPES = ['headlight', 'focus', 'strobe', 'blinder', 'blackout', 'floor-blackout', 'fog'];
 export const SPEEDS = [0.5, 1, 2];
 /** The DJ screen never scrolls, so the number of tiles is bounded. */
-export const MAX = { programs: CATEGORIES.length * PER_CATEGORY, overlays: 12, specials: 12, fixtures: 512, scenes: 100, moods: 6, genres: 6 };
+export const MAX = { programs: CATEGORIES.length * PER_CATEGORY, overlays: 12, specials: 12, fixtures: 512, scenes: 100, moods: 6, genres: 8 };
 export const ZONES = ['floor', 'stage'];
 
 const fail = (where, msg) => { throw new Error(`${where}: ${msg}`); };
@@ -122,6 +123,7 @@ const layer = (v = {}, w, groups) => ({
   level: num(v.level, 1, 0, 1),
   groups: arr(v.groups, w).filter((g) => groups.has(g)),
   light: light(v.light),
+  formation: oneOf(v.formation, FORMATIONS, 'auto'),
   colorSource: oneOf(v.colorSource, ['fixed', 'pool'], 'fixed'),
   colors: colors(v.colors, w, ['#ffffff']),
   colorMode: oneOf(v.colorMode, COLOR_MODES, 'static'),
@@ -172,6 +174,8 @@ function parseGenre(v, programs) {
   const c = v.calm ?? {}; const a = v.auto; const ac = v.accent ?? {};
   const calm = { holdSeconds: maybe(c.holdSeconds, 1, 30), motionSpeed: maybe(c.motionSpeed, 0, 1), washLevel: maybe(c.washLevel, 0, 1), beams: maybe(c.beams, 0, 12),
     breakSeconds: maybe(c.breakSeconds, 5, 600), breakBeams: maybe(c.breakBeams, 0, 12), dropBeats: maybe(c.dropBeats, 0, 32) };
+  const lo = v.look ?? {};
+  const look = { density: maybe(lo.density, 0.1, 1), wash: maybe(lo.wash, 0.05, 1), heads: maybe(lo.heads, 0.05, 1) };
   const auto = a && { minBpm: num(a.minBpm, 60, 40, 240), maxBpm: num(a.maxBpm, 200, 40, 240), minKicks: num(a.minKicks, 0, 0, 4), maxKicks: num(a.maxKicks, 4, 0, 4), minBass: num(a.minBass, 0, 0, 1), maxBass: num(a.maxBass, 1, 0, 1) };
   if (auto && (auto.minBpm > auto.maxBpm || auto.minKicks > auto.maxKicks || auto.minBass > auto.maxBass)) fail(w, 'Minimum liegt über dem Maximum');
   return {
@@ -179,7 +183,7 @@ function parseGenre(v, programs) {
     phrase: maybe(v.phrase, 8, 256), flash: num(v.flash, 1, 0, 1), groove: num(v.groove, 0, 0, 1), peakStrobe: bool(v.peakStrobe),
     programs: arr(v.programs, w, MAX.programs).filter((p) => programs.has(p)),
     accent: { on: oneOf(ac.on, ['none', 'drop', 'bass'], 'none'), type: oneOf(ac.type, ['strobe', 'blinder'], 'strobe'), level: num(ac.level, 0.8, 0, 1), rate: num(ac.rate, 8, 1, 12) },
-    calm: Object.fromEntries(Object.entries(calm).filter(([, x]) => x !== null)), auto: auto || null,
+    calm: Object.fromEntries(Object.entries(calm).filter(([, x]) => x !== null)), look: Object.fromEntries(Object.entries(look).filter(([, x]) => x !== null)), auto: auto || null,
   };
 }
 
@@ -246,7 +250,7 @@ function parseFixture(v, profiles, groups) {
 export function parseShow(v) {
   obj(v, 'Show');
   if (v.format !== 'lightdesk-show') fail('Show', 'keine LightDesk-Show-Datei (format fehlt)');
-  if (![1, SHOW_VERSION].includes(v.version)) fail('Show', `Version ${v.version} wird nicht unterstützt`);
+  if (!(Number.isInteger(v.version) && v.version >= 1 && v.version <= SHOW_VERSION)) fail('Show', `Version ${v.version} wird nicht unterstützt`);
   v = upgradeShow(v);
   const profiles = unique(arr(v.profiles, 'Profile', 300).map(parseProfile), 'Profile');
   const groups = unique(arr(v.groups, 'Gruppen', 100).map((g) => ({ id: id(obj(g, 'Gruppe').id, 'Gruppe'), name: text(g.name, 'Gruppe') })), 'Gruppen');
@@ -299,6 +303,7 @@ export function parseSettings(v = {}) {
       breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(was(c.breakBeams, 1, 2), 2, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
     audio: { latencyMs: int(au.latencyMs, 20, -200, 500), signalLossSeconds: int(au.signalLossSeconds, 45, 10, 600),
       dynamics: num(au.dynamics, 0.25, 0, 1), source: oneOf(au.source, ['slave', 'local'], 'slave') },
+    look: { density: num(v.look?.density, 0.5, 0.1, 1), wash: num(v.look?.wash, 0.45, 0.05, 1), heads: num(v.look?.heads, 0.6, 0.05, 1) },
     autoMix: { beats: int(v.autoMix?.beats, 128, 16, 1024), peakSeconds: int(v.autoMix?.peakSeconds, 20, 5, 120) },
     fades: { default: num(v.fades?.default, 4, 0.5, 15), overlay: num(v.fades?.overlay, 0.8, 0, 15) },
     mobile: { enabled: bool(v.mobile?.enabled), dj: bool(v.mobile?.dj, true), cues: bool(v.mobile?.cues, true), allowEdit: bool(v.mobile?.allowEdit),

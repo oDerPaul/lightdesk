@@ -3,7 +3,8 @@ import { CalmDetector } from './calm.js';
 import { POOL } from '../shared/colors.js';
 import { GAIN_MAX, TARGET } from '../shared/beat-detector.js';
 import { restValue, speedValue, valueIn } from '../shared/ranges.js';
-import { nextProgram } from './mix.js';
+import { formation, limit } from './formation.js';
+import { isWhite, nextProgram } from './mix.js';
 import { GenreGuesser, foldTempo } from './genre.js';
 import { calmLevel, colorAt, emitters, hash, groove, headPosition, layout, lerp, lightLevel, onBeat, rgb, roam } from './effects.js';
 
@@ -82,7 +83,8 @@ export class Engine {
     this.held = { ...runtime.held }; // layers chosen on their own: auto mix leaves them alone
     this.layerMaster = { wash: runtime.washMaster, heads: runtime.headMaster };
     this.paused = { wash: null, heads: null }; // frozen positions
-    this.phrase = { wash: { n: 0, since: 0 }, heads: { n: 0, since: 0 } };
+    this.phrase = { wash: { n: 0, since: 0, color: 0, turned: 0 }, heads: { n: 0, since: 0, color: 0, turned: 0 } };
+    this.form = { wash: null, heads: null }; this.forms = 0; // lamps that take part right now
     this.beamLevels = new Map(); this.calmFor = 0; this.deep = 0; this.dropAt = -Infinity;
     this.tempoSource = runtime.tempoSource;
     this.closed = null; // outside opening hours: {mode: 'cleaning' | 'standby', items: Map}
@@ -217,7 +219,7 @@ export class Engine {
     for (const k of layers) {
       if (this.programOf(k).id === id) continue;
       if (k === 'wash') this.programId = id; else this.headProgramId = id;
-      this.phrase[k] = { n: 0, since: this.clock.pos };
+      this.phrase[k] = { n: 0, since: this.clock.pos, color: 0, turned: this.clock.pos };
       this.paused[k] = null;
       if (fromMood) continue;
       this.wheelEpoch++;
@@ -232,6 +234,9 @@ export class Engine {
   /** General settings with whatever the profile overrides. */
   #applyGenre() {
     this.calm = { ...this.settings.calm, ...this.genre.calm };
+    const look = { ...this.settings.look, ...this.genre.look };
+    if (this.look && LAYERS.some((k) => look[k] !== this.look[k] || look.density !== this.look.density)) for (const k of LAYERS) if (!this.layerFade[k].from) this.#fadeLayer(k, 400);
+    this.look = look;
     this.calmDetector.configure(this.calm, this.settings.audio.signalLossSeconds);
   }
 
@@ -586,12 +591,22 @@ export class Engine {
     if (this.calmActive) return;
     for (const k of LAYERS) {
       const ph = this.phrase[k]; const beats = this.genre.phrase ?? this.programOf(k).phrase;
-      if (!beats || this.paused[k] || this.clock.pos - ph.since < beats) continue;
-      ph.n++; ph.since = this.clock.pos;
+      if (this.paused[k] || this.clock.pos - ph.since < (beats || 32)) continue; // without phrases only the formation changes
+      this.#turn(k);
       if (!this.layerFade[k].from) this.#fadeLayer(k, 400);
     }
     const { accent } = this.genre; // strong bass: a short accent every 32 beats
     if (accent.on === 'bass' && this.signal === 'ok' && this.body > 0.7 && this.clock.pos - this.accentPos >= 32) this.#accent(1, accent);
+  }
+
+  /**
+   * Next phrase of one layer. Wheels may only turn every `holdBeats`, so the colours of the heads wait for them:
+   * with a shorter phrase and two colours the wheel would otherwise miss every change and never leave the first one.
+   */
+  #turn(k, now = false) {
+    const ph = this.phrase[k]; const { pos } = this.clock;
+    if (now || k === 'wash' || pos - ph.turned >= this.settings.wheels.holdBeats - 0.5) { ph.color++; ph.turned = pos; }
+    ph.n++; ph.since = pos;
   }
 
   #guess(now, calm, signal) {
@@ -610,7 +625,7 @@ export class Engine {
   #drop() {
     this.dropAt = this.clock.pos;
     if (this.genre.accent.on !== 'none') this.#accent(2, this.genre.accent);
-    for (const k of LAYERS) if (!this.paused[k]) this.phrase[k] = { n: this.phrase[k].n + 1, since: this.clock.pos };
+    for (const k of LAYERS) if (!this.paused[k]) this.#turn(k, true);
   }
 
   #nextProgram() {
@@ -644,6 +659,23 @@ export class Engine {
     return { l: calm.washLevel * lerp(1, r.stage ? 0.5 : 0.1, ease(this.deep)), c: this.override.wash ? c : rgb(calm.color) };
   }
 
+  /** Light of the floor lamps of one layer, limited to the formation that is on. The stage always plays along. */
+  #levels(k, layer, colors, n, pos, category, color) {
+    const lamps = this.rig.filter((r) => r.head === (k === 'heads') && !r.stage && r.p.type !== 'fogger' && this.#inGroup(r, layer));
+    if (!lamps.length || layer.level === 0) return { max: 0, levels: new Map() };
+    let max = Math.max(1, Math.round(lamps.length * this.look.density));
+    // White beams between coloured lamps are an accent, one or two of them. Real white programs may use more.
+    const white = (c) => isWhite(c); const some = colors.some(white) && (layer.colorSource === 'fixed' ? category !== 'white' : !colors.every(white));
+    if (k === 'heads' && this.look.density < 1 && some && !this.override.heads && lamps.some((r) => white(color(this.place.get(r.f.id))))) max = Math.min(max, 2);
+    const key = [this.programOf(k).id, n, max, lamps.length, layer.formation, layer.light.type, layer.light.direction].join();
+    if (this.form[k]?.key !== key) {
+      this.form[k] = { key, ...formation(lamps.map((r) => this.place.get(r.f.id)), max, { kind: layer.formation, light: layer.light, last: this.form[k]?.kind, seed: this.forms++ }) };
+    }
+    const { ids, kind } = this.form[k];
+    const raw = new Map(lamps.map((r) => { const p = this.place.get(r.f.id); return [r.f.id, ids.has(p.i) ? lightLevel(layer.light, p, pos.fx, n % 2 === 1) : 0]; }));
+    return { levels: kind === 'all' && layer.formation !== 'all' ? limit(raw, max) : raw };
+  }
+
   #base(dt) {
     const pool = POOL.filter((c) => this.pool.includes(c.id)).map(({ rgb: [r, g, b, uv = 0] }) => [r, g, b, uv]);
     const live = this.#positions();
@@ -651,9 +683,14 @@ export class Engine {
     const parts = Object.fromEntries(LAYERS.map((k) => {
       const program = this.programOf(k); const layer = program[k]; const overlay = this.override[k] && this.overlays.get(this.override[k].id);
       const fromPool = layer.colorSource === 'pool';
-      return [k, { layer, overlay, over: overlay?.colors.map(rgb), colors: fromPool ? pool : layer.colors.map(rgb), phrase: this.genre.phrase ?? program.phrase, n: this.phrase[k].n,
-        // "Only the first colour" makes no sense for a pool: there all of them take turns.
-        mode: fromPool && layer.colorMode === 'static' ? 'cycle' : layer.colorMode, pos: this.paused[k] ?? live, mix: this.paused[k] ? 0 : this.calmMix }];
+      const colors = fromPool ? pool : layer.colors.map(rgb); const phrase = this.genre.phrase ?? program.phrase; const { n, color: turn } = this.phrase[k]; const pos = this.paused[k] ?? live;
+      // "Only the first colour" makes no sense for a pool: there all of them take turns.
+      const mode = fromPool && layer.colorMode === 'static' ? 'cycle' : layer.colorMode;
+      // Both layers from the pool: the beams take the next colour, so they stand out from the washers.
+      const shift = k === 'heads' && fromPool && this.programOf('wash').wash.level > 0 && this.programOf('wash').wash.colorSource === 'pool' ? 1 : 0;
+      const color = (place) => (overlay ? colorAt(overlay.colors.map(rgb), overlay.mode, overlay.beats, place, pos.color)
+        : phrase && mode !== 'gradient' ? colorAt(colors, mode, 1, place, turn + shift) : colorAt(colors, mode, layer.colorBeats, place, pos.color + shift * layer.colorBeats));
+      return [k, { layer, overlay, color, n, pos, mix: this.paused[k] ? 0 : this.calmMix, ...this.#levels(k, layer, colors, n, pos, program.category, color) }];
     }));
     // Full surface for some beats after a drop, then two beats to settle into the pattern.
     const { dropBeats } = this.calm;
@@ -661,18 +698,21 @@ export class Engine {
     const scene = new Map();
     for (const r of this.rig) {
       if (r.p.type === 'fogger') continue;
-      const { layer, overlay, over, colors, phrase, n, mode, pos, mix } = parts[r.head ? 'heads' : 'wash'];
+      const { layer, overlay, color, levels, n, pos, mix } = parts[r.head ? 'heads' : 'wash'];
       const paused = this.paused[r.head ? 'heads' : 'wash'] !== null;
       const place = this.place.get(r.f.id);
       const on = layer.level > 0 && this.#inGroup(r, layer);
-      let c = overlay ? colorAt(over, overlay.mode, overlay.beats, place, pos.color)
-        : phrase && mode !== 'gradient' ? colorAt(colors, mode, 1, place, n) : colorAt(colors, mode, layer.colorBeats, place, pos.color);
+      let c = color(place);
       let l = 0; let wheel = c;
       if (overlay?.full) l = 1;
       else if (on) {
         const dynamics = paused ? 1 : 1 - this.settings.audio.dynamics * (1 - this.energy) * (1 - mix);
         const beat = onBeat(layer.light) ? 1 : groove(this.genre.groove * (r.head ? 0.8 : 1), pos.fx);
-        l = Math.max(lightLevel(layer.light, place, pos.fx, n % 2 === 1) * dynamics * beat, paused ? 0 : drop, paused ? 0 : this.peakMix * 0.35) * (paused ? layer.level : lerp(layer.level, 1, this.peakMix));
+        const full = paused ? 0 : Math.max(drop, this.peakMix); // peak and drop: every lamp, all the light
+        const open = lightLevel(layer.light, place, pos.fx, n % 2 === 1);
+        const pattern = r.stage ? open : lerp(levels.get(r.f.id) ?? 0, open, full);
+        const cap = r.stage ? 1 : lerp(this.look[r.head ? 'heads' : 'wash'] ** (isWhite(c) ? 1.6 : 1), 1, full); // white is by far the brightest
+        l = Math.max(pattern * dynamics * beat, paused ? 0 : drop, paused ? 0 : this.peakMix * 0.35) * (paused ? layer.level : lerp(layer.level, 1, this.peakMix)) * cap;
         if (mix > 0) {
           const q = this.#calmLook(r, place, layer, c);
           if (this.calmActive) wheel = q.c; // the wheel turns once, at the start and at the drop

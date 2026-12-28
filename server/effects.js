@@ -45,7 +45,7 @@ export function layout(fixtures) {
   }]));
 }
 
-function lane(direction, p) {
+export function lane(direction, p) {
   const c = (p.rails - 1) / 2;
   const half = Math.ceil(p.rails / 2);
   const out = Math.floor(Math.abs(p.rail - c));

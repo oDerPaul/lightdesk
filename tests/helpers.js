@@ -4,12 +4,15 @@ import { parseRuntime, parseSettings, parseShow } from '../server/schema.js';
 
 export const preset = () => JSON.parse(fs.readFileSync(new URL('../presets/club-4rail.json', import.meta.url), 'utf8'));
 
+/** Without limits for density and brightness, for tests of the patterns themselves. */
+const OPEN = { density: 1, wash: 1, heads: 1 };
+
 /** Engine on a virtual clock. `run(seconds, cb)` renders 40 frames per second. */
 export function rig({ change = () => {}, settings = {}, runtime = {} } = {}) {
   const show = preset();
   change(show);
   let t = 1000;
-  const engine = new Engine({ show: parseShow(show), settings: parseSettings(settings), runtime: parseRuntime({ bpm: 120, ...runtime }), now: () => t });
+  const engine = new Engine({ show: parseShow(show), settings: parseSettings({ look: OPEN, ...settings }), runtime: parseRuntime({ bpm: 120, ...runtime }), now: () => t });
   const run = (seconds, cb = () => {}) => {
     for (let i = 0; i < Math.round(seconds * 40); i++) { t += 25; engine.tick(t); cb(engine.universes, i); }
   };

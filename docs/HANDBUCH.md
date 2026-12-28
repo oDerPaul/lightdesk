@@ -159,11 +159,15 @@ Override und Specials können nach einer eingestellten Zeit von selbst enden, de
 | --- | --- | --- |
 | MIX | die allgemeinen Einstellungen, alle Programme | allem, was sonst nicht passt |
 | HOUSE / TECHNO | Lauflichter und Pulse auf jedem Beat, weiche Übergänge, Farbpaare, kein Strobe von selbst | 118–136 BPM |
+| DISCO | Retro-Party: hell und bunt, volle Looks im Wechsel mit Einzeleffekten, höchstens drei Farben je Look | 100–117 BPM |
 | DnB CHILL | halbes Tempo, schwebende Flächen, Strobe halb so stark | 160–185 BPM, gebrochener Beat, wenig Bass |
 | DnB NEURO | harte Beam-Schnitte, kurzer Strobe beim Drop | 160–185 BPM, gebrochener Beat, viel Bass |
-| HARDTEKK | schnelle Chaser in Rot/Weiß, Strobe beim Drop und bei viel Bass | 145–200 BPM, gerader Beat |
+| HARDTEKK | schnelle Chaser, vor allem in Rot, Strobe beim Drop und bei viel Bass | 145–200 BPM, gerader Beat |
 
 - *Beat-Puls ruhiger Muster* (unter *Genres*) lässt auch Flächen und Wellen auf jedem Beat atmen. Bei MIX und HOUSE ist er an.
+- **Dichte und Helligkeit:** Im Normalbetrieb leuchtet höchstens die Hälfte der Washer und Heads, Washer mit höchstens 45 %, Heads mit 60 %, Weiß noch dunkler. Welche Lampen mitspielen, wechselt mit jeder Phrase: eine Bahn, zwei Spots, eine Diagonale und so weiter. Alle Lampen mit voller Kraft gibt es bei Peak, Drop, Strobe, Blinder und Headlight. Die drei Regler stehen unter *Bearbeiten → System*, jedes Genre kann eigene Werte haben. Beim Überblenden sind kurz altes und neues Bild zusammen zu sehen.
+- *Welche Lampen* legt je Programm eine feste Aufteilung fest. *Alle Lampen* nimmt das Programm von der Mengenbegrenzung aus.
+- Mischt ein Programm Weiß mit Farben, leuchten höchstens zwei Heads weiß. Mehr gibt es nur in den Programmen unter *Weiß*.
 - *Auto* braucht etwa eine halbe Minute Musik und bleibt mindestens 45 Sekunden bei einem Profil. Halb oder doppelt gemessenes Tempo rechnet es um. Ein Tipp auf ein Genre schaltet *Auto* ab.
 - Ein Tipp auf ein Genre startet auch ein passendes Programm. *Auto* wechselt Programme nur, wenn der Auto-Mix läuft.
 - Alles ist unter *Bearbeiten → Genres* einstellbar. Bei laufender Musik stehen dort die Messwerte. Die Grenzen sind an künstlichen Signalen abgestimmt und müssen vermutlich an echte Musik angepasst werden.

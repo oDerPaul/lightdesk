@@ -502,7 +502,7 @@ function style(r, seconds, { bpm, kicks, bass }) {
 }
 
 test('Auto-Genre erkennt den Stil, auch bei halbem Tempo, und schaltet nicht hektisch', () => {
-  for (const [want, s] of [['house', { bpm: 126, kicks: 1, bass: 0.7 }], ['hardtekk', { bpm: 170, kicks: 1, bass: 0.8 }], ['dnb-neuro', { bpm: 174, kicks: 0.6, bass: 0.8 }], ['dnb-chill', { bpm: 172, kicks: 0.6, bass: 0.4 }], ['dnb-neuro', { bpm: 87, kicks: 1.2, bass: 0.8 }], ['mix', { bpm: 105, kicks: 1, bass: 0.7 }]]) {
+  for (const [want, s] of [['house', { bpm: 126, kicks: 1, bass: 0.7 }], ['hardtekk', { bpm: 170, kicks: 1, bass: 0.8 }], ['dnb-neuro', { bpm: 174, kicks: 0.6, bass: 0.8 }], ['dnb-chill', { bpm: 172, kicks: 0.6, bass: 0.4 }], ['dnb-neuro', { bpm: 87, kicks: 1.2, bass: 0.8 }], ['disco', { bpm: 110, kicks: 1, bass: 0.7 }], ['mix', { bpm: 105, kicks: 0.5, bass: 0.7 }]]) {
     const r = rig(); r.engine.setGenreAuto(true); if (want === 'mix') { r.engine.genreId = 'house'; }
     style(r, 60, s); assert.equal(r.engine.state().genre, want, JSON.stringify([s, r.engine.music()]));
   }
@@ -624,4 +624,65 @@ test('Shows der Version 1: neue Programme und Werte kommen dazu, eigene Änderun
   const settings = parseSettings({ calm: { beams: 2, breakBeams: 1, bassThreshold: 0.93 }, editLockMinutes: 10 });
   assert.deepEqual([settings.calm.beams, settings.calm.breakBeams, settings.calm.bassThreshold, settings.editLockMinutes], [3, 2, 0.3, 60]);
   assert.equal(parseSettings({ ...settings, editLockMinutes: 10 }).editLockMinutes, 10, 'nur einmal');
+});
+
+const CLUB = { density: 0.5, wash: 0.45, heads: 0.6 };
+const glow = (r, head) => r.engine.rig.filter((x) => x.head === head && !x.stage && x.p.type !== 'fogger').filter((x) => r.engine.scene.get(x.f.id).l > 0.02);
+
+test('Normalbetrieb: kein Programm nutzt mehr als die erlaubten Lampen und das erlaubte Licht', () => {
+  assert.deepEqual(parseSettings({}).look, CLUB);
+  assert.deepEqual(preset().programs.filter((p) => p.wash.formation === 'all' || p.heads.formation === 'all').map((p) => p.id), ['disco-fever', 'disco-boden', 'disco-neon'], 'nur Disco darf den ganzen Raum');
+  for (const p of preset().programs.filter((x) => x.wash.formation !== 'all')) {
+    const r = rig({ settings: { look: CLUB } }); r.engine.setProgram(p.id); r.run(7);
+    let wash = 0; let heads = 0; let dark = 0; let level = [0, 0];
+    r.run(16, (_, i) => {
+      if (r.engine.layerFade.wash.from || r.engine.layerFade.heads.from) return; // while a phrase changes both pictures overlap
+      const a = glow(r, false).length; const b = glow(r, true).length; wash = Math.max(wash, a); heads = Math.max(heads, b); dark = a + b ? 0 : dark + 1; assert.ok(dark < 30, `${p.id} bleibt dunkel`);
+      for (const x of r.engine.rig.filter((q) => !q.stage && q.p.type !== 'fogger')) level[+x.head] = Math.max(level[+x.head], r.engine.scene.get(x.f.id).l);
+    });
+    assert.ok(wash <= 8, `${p.id}: ${wash} Washer`); assert.ok(heads <= 6, `${p.id}: ${heads} Heads`); assert.ok(level[0] <= 0.451 && level[1] <= 0.601, `${p.id}: ${level}`);
+  }
+});
+
+test('Dichte: Regler wirkt, Genre geht vor, 100 % hebt die Begrenzung auf, Drop und Peak nutzen alles', () => {
+  const max = (r, head, s = 8) => { let m = 0; r.run(s, () => { m = Math.max(m, glow(r, head).length); }); return m; };
+  const at = (density, change) => { const r = rig({ change, settings: { look: { density, wash: 1, heads: 1 } } }); r.engine.setProgram('faecher'); r.run(6); return r; };
+  assert.equal(max(at(1), true), 12); assert.ok(max(at(0.2), true) <= 4, 'auch beim Wechsel höchstens zwei Bilder'); assert.ok(max(at(0.5), true, 1) <= 6);
+  assert.equal(max(at(0.2, (s) => { s.genres[0].look = { density: 1 }; }), true), 12);
+  const r = rig({ settings: { look: CLUB } }); r.engine.setProgram('faecher'); r.run(6);
+  r.engine.setPeak(true); r.run(2); assert.equal(glow(r, true).length, 12); assert.equal(glow(r, false).length, 16);
+  r.engine.setPeak(false); r.run(4); assert.ok(glow(r, true).length <= 6);
+  music(r, 8, true); music(r, 8, false); let full = 0; music(r, 3, true, () => { full = Math.max(full, glow(r, true).length + glow(r, false).length); }); assert.equal(full, 28, 'Drop');
+});
+
+test('Heads: Farbrad wechselt auch bei kurzen Phrasen, Weiß bleibt auf ein bis zwei Beams beschränkt', () => {
+  const r = rig({ settings: { look: CLUB } }); r.engine.setGenre('house'); r.engine.setProgram('house-lauf'); const seen = new Set(); let last = null; let since = 0; let gap = Infinity;
+  r.run(60, (_, i) => { const c = r.dmx('h-a1', COLOR); seen.add(c); if (last !== null && c !== last) { gap = Math.min(gap, i - since); since = i; } last = c; });
+  assert.equal(seen.size, 2); assert.ok(gap >= 32 * 20 - 25, `${gap / 40} s`);
+  const w = rig({ settings: { look: CLUB } }); w.engine.setProgram('beams-red'); w.run(8);
+  w.run(20, () => { if (!w.engine.layerFade.heads.from) assert.ok(glow(w, true).length <= 2); });
+});
+
+test('Auto-Mix im Normalbetrieb: Weiß ist die Ausnahme, die Aufteilung wechselt', () => {
+  for (const g of preset().genres) {
+    const r = rig({ settings: { look: CLUB, autoMix: { beats: 64 } } }); r.engine.setGenre(g.id); r.engine.setAutoMix(true); r.run(5);
+    let lit = 0; let white = 0; const forms = new Set();
+    r.run(240, () => { forms.add(r.engine.form.heads?.kind); for (const x of glow(r, true)) { lit++; if (r.dmx(x.f.id, COLOR) < 16) white++; } });
+    assert.ok(white / lit < 0.15, `${g.id}: ${Math.round((white / lit) * 100)} % weiß`); assert.ok(forms.size >= (g.id === 'disco' ? 2 : 4), `${g.id}: ${[...forms]}`);
+  }
+});
+
+test('Disco: hell und bunt, volle Looks im Wechsel mit Einzeleffekten, höchstens drei Farben je Look', () => {
+  const s = preset(); const g = s.genres.find((x) => x.id === 'disco'); const hue = (r, x) => (x.head ? r.dmx(x.f.id, COLOR) >> 4 : null); const near = { 1: 'rot', 2: 'orange', 3: 'gelb', 4: 'grün', 5: 'blau', 6: 'cyan', 7: 'magenta' };
+  const mix = rig({ settings: { look: CLUB, autoMix: { beats: 32 } } }); mix.engine.setGenre('disco'); mix.engine.setAutoMix(true); const parts = [];
+  mix.run(260, (_, i) => { if (i % 640 === 600) parts.push(glow(mix, false).length + glow(mix, true).length); });
+  assert.ok(parts.some((n) => n >= 20) && parts.some((n) => n > 0 && n <= 8), `${parts}`);
+  for (const id of g.programs.filter((x) => x.startsWith('disco'))) {
+    const full = s.programs.find((x) => x.id === id).wash.formation === 'all';
+    const p = s.programs.find((x) => x.id === id); assert.ok(p.wash.colors.length <= 3 && p.heads.colors.length <= p.wash.colors.length, id);
+    const r = rig({ settings: { look: CLUB } }); r.engine.setGenre('disco'); r.engine.setProgram(id); r.run(6);
+    const colors = new Set(); let most = 0; let sum = 0; let top = 0;
+    r.run(7, () => { const now = glow(r, false).length + glow(r, true).length; most = Math.max(most, now); sum += now / 280; for (const x of glow(r, true)) colors.add(near[hue(r, x)] ?? 'weiß'); for (const x of r.engine.scene.values()) top = Math.max(top, x.l); });
+    assert.ok(full ? most === 28 && sum > 18 : sum < 15, `${id}: ${most}, im Mittel ${sum}`); assert.ok(top > 0.75, id); assert.ok(!colors.has('weiß') && colors.size >= 2 && colors.size <= 3, `${id}: ${[...colors]}`);
+  }
 });
