@@ -57,7 +57,7 @@ class Reference {
     const d = peak - this.db;
     if (d > 0) this.db += d * 0.6; // too loud: down within two seconds
     // Quieter music raises the gain only while kicks prove that it is music and not a breakdown.
-    else if (kicks) this.db += this.known ? d * 0.25 : d;
+    else if (kicks) this.db += this.known ? d * 0.4 : d;
     this.known ||= kicks;
   }
 }

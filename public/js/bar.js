@@ -7,7 +7,7 @@ import { S, clockText, emit, localTime, masterDate, on, send } from './store.js'
 const gb = (b) => (b / 2 ** 30).toFixed(1).replace('.', ',');
 
 /** Always visible: BPM, music state, opening hours, load of the lighting PC, clock. */
-export function statusBar(el, { isEditing }) {
+export function statusBar(el, { isEditing, toggleView }) {
   const bpm = h('strong', { class: 'bpm' }); const source = h('span', { class: 'tag' });
   const dots = Array.from({ length: 4 }, () => h('i', {}));
   const phase = h('span', { class: 'phase' });
@@ -15,9 +15,10 @@ export function statusBar(el, { isEditing }) {
   const cpu = h('span', {}); const ram = h('span', {}); const net = h('span', {});
   const time = h('time', { class: 'clock' });
   const lock = h('button', { class: 'btn', onclick: () => (S.edit ? send({ t: 'lock' }) : unlock()), disabled: true }, 'Bearbeiten');
+  const view = h('button', { class: 'btn', onclick: toggleView, hidden: true });
   el.replaceChildren(
     h('div', { class: 'bpm-box' }, bpm, h('div', { class: 'bpm-side' }, h('span', { class: 'dots' }, dots), source)),
-    sparkline(), phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, screenButton(), lock);
+    sparkline(), phase, plan, h('div', { class: 'sys' }, cpu, ram, net), time, screenButton(), view, lock);
 
   const update = () => {
     const s = S.state;
@@ -31,6 +32,7 @@ export function statusBar(el, { isEditing }) {
     phase.classList.toggle('calm', s.calm); phase.classList.toggle('warn', Boolean(s.audio?.fallback || s.dmxTest)); phase.title = s.dmxTest ? 'Eine Station gibt im Bearbeiten-Modus Testwerte aus.' : s.audio?.fallback ? 'Die bevorzugte Audio-Quelle fehlt, die andere ist eingesprungen.' : '';
     lock.textContent = S.edit ? 'Sperren' : 'Bearbeiten';
     lock.classList.toggle('accent', S.edit); lock.hidden = !S.access.edit;
+    view.hidden = !S.edit; view.textContent = isEditing() ? 'DJ-Ansicht' : 'Einstellungen';
     planUpdate();
   };
 
@@ -55,7 +57,7 @@ export function statusBar(el, { isEditing }) {
     if (u && S.sys) u.textContent = localTime(S.sys.now + performance.now() - S.sysAt + left + 500);
   };
 
-  on('state', update); on('login', update); on('locked', update); on('access', update);
+  on('state', update); on('login', update); on('view', update); on('locked', update); on('access', update);
   on('online', (v) => {
     lock.disabled = !v; // nothing may be edited on a state that could be out of date
     if (!v) { net.textContent = S.kind === 'slave' ? 'Master getrennt' : 'Keine Verbindung'; net.classList.add('bad'); }
@@ -65,8 +67,9 @@ export function statusBar(el, { isEditing }) {
     cpu.textContent = `CPU ${m.cpu} %`; cpu.classList.toggle('bad', m.cpu > 90);
     ram.textContent = `RAM ${gb(m.memUsed)} / ${gb(m.memTotal)} GB`; ram.classList.toggle('bad', m.memUsed / m.memTotal > 0.95);
     const a = S.state?.artnet;
-    net.textContent = `Art-Net ${!a?.enabled ? 'aus' : a.error ? 'Fehler' : 'OK'} · ${S.kind === 'slave' ? 'Master verbunden' : S.state?.hadSlave ? `DJ-PC ${S.state.slaves ? 'verbunden' : 'getrennt'}` : `${m.clients} ${m.clients === 1 ? 'Station' : 'Stationen'}`}`;
-    net.classList.toggle('bad', Boolean(a?.error) || Boolean(S.state?.hadSlave && !S.state.slaves)); net.title = a?.error ?? '';
+    const u = S.state?.usb; const word = (x) => (x.error ? 'Fehler' : 'OK');
+    net.textContent = `${[a?.enabled && `Art-Net ${word(a)}`, u?.enabled && `USB-DMX ${word(u)}`].filter(Boolean).join(', ') || 'DMX aus'} · ${S.kind === 'slave' ? 'Master verbunden' : S.state?.hadSlave ? `DJ-PC ${S.state.slaves ? 'verbunden' : 'getrennt'}` : `${m.clients} ${m.clients === 1 ? 'Station' : 'Stationen'}`}`;
+    net.classList.toggle('bad', Boolean(a?.error || u?.error) || Boolean(S.state?.hadSlave && !S.state.slaves)); net.title = a?.error ?? u?.error ?? '';
   });
   setInterval(() => { time.textContent = clockText(masterDate()); planUpdate(); emit('second'); }, 500);
   update();

@@ -103,6 +103,15 @@ export function lightLevel(l, p, pos, reverse = false) {
   return l.min + (1 - l.min) * v;
 }
 
+/** Patterns that carry the beat by themselves. All others get it from the genre's `groove`. */
+export const onBeat = (l) => l.type !== 'static' && l.type !== 'wave' && l.beats <= 1;
+
+/** The breath of the whole room on every beat: up at once, softly down. `depth` 0..1. */
+export const groove = (depth, pos) => 1 - depth * (1 - (1 - mod(pos, 1)) ** 1.3);
+
+/** Quiet passages: every beam wanders on a slow path of its own. `t` in rounds, result like headPosition. */
+export const roam = (p, t) => [0.7 * Math.sin(TAU * (t + hash(p.i, 21))), 0.55 * Math.sin(TAU * (t * 0.7 + hash(p.i, 22)))];
+
 /** Slow independent breathing used while the music is calm. `t` in seconds. */
 export function calmLevel(p, t) {
   const phase = hash(p.i, 7) * TAU;
@@ -117,6 +126,7 @@ export function colorAt(colors, mode, beats, p, pos) {
   if (mode === 'rows') return colors[mod(p.row + step, n)];
   if (mode === 'split') return colors[mod(Math.floor(Math.abs(p.rail - (p.rails - 1) / 2)) + step, n)]; // inner rails against outer rails
   if (mode === 'rails') return colors[mod(p.rail + step, n)];
+  if (mode === 'checker') return colors[mod(p.row + p.rail + step, n)];
   if (mode === 'cycle') return colors[mod(step, n)];
   const g = mod(p.y * n + pos / beats, n); // gradient flowing along the room
   const i = Math.floor(g);

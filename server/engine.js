@@ -3,8 +3,9 @@ import { CalmDetector } from './calm.js';
 import { POOL } from '../shared/colors.js';
 import { GAIN_MAX, TARGET } from '../shared/beat-detector.js';
 import { restValue, speedValue, valueIn } from '../shared/ranges.js';
+import { nextProgram } from './mix.js';
 import { GenreGuesser, foldTempo } from './genre.js';
-import { calmLevel, colorAt, emitters, hash, headPosition, layout, lerp, lightLevel, rgb } from './effects.js';
+import { calmLevel, colorAt, emitters, hash, groove, headPosition, layout, lerp, lightLevel, onBeat, rgb, roam } from './effects.js';
 
 export const FRAME_MS = 25; // 40 Hz
 const HOLD_TIMEOUT_MS = 1500;
@@ -99,7 +100,7 @@ export class Engine {
     this.heads = new Map(); // fixtureId -> smoothing state
     this.wheels = new Map();
     this.wheelEpoch = 0;
-    this.motionPos = 0; this.calmMix = 0; this.calmTime = 0; this.colorPos = 0; this.energy = 1;
+    this.motionPos = 0; this.calmMix = 0; this.calmTime = 0; this.roam = 0; this.roamPos = 0; this.recent = []; this.colorPos = 0; this.energy = 1;
     this.calmActive = false;
     this.programSince = 0;
     this.calmDetector = new CalmDetector(settings.calm, settings.audio.signalLossSeconds);
@@ -211,6 +212,7 @@ export class Engine {
       if (this.held.wash && this.held.heads) this.autoMix = false; // nothing left that it could change
     }
     this.programSince = this.clock.pos;
+    this.recent = [...this.recent.filter((x) => x !== id), id].slice(-100);
     const fromMood = this.mood !== null;
     for (const k of layers) {
       if (this.programOf(k).id === id) continue;
@@ -339,7 +341,8 @@ export class Engine {
     }
     if (active) { active.holders?.set(client, now); return; }
     // Two focus looks would fight for the same heads: the newer one wins.
-    if (def.type === 'focus') this.specials = this.specials.filter((s) => this.specialDefs.get(s.id).type !== 'focus');
+    const aims = (t) => t === 'focus' || t === 'headlight';
+    if (aims(def.type)) this.specials = this.specials.filter((s) => !aims(this.specialDefs.get(s.id).type));
     this.specials.push({ id, since: now, endsAt: def.timeout ? now + def.timeout * 1000 : null,
       holders: def.mode === 'hold' ? new Map([[client, now]]) : null });
     this.#specialFade(def, def.fadeIn);
@@ -359,9 +362,9 @@ export class Engine {
   }
 
   #specialFade(def, ms) { // blackouts are envelopes and fade by themselves
-    if (def.type === 'focus') {
+    if (def.type === 'focus' || def.type === 'headlight') {
       this.wheelEpoch++;
-      this.#fade(this.topFade, ms, null, def.targets.map((t) => t.fixtureId));
+      this.#fade(this.topFade, ms, null, def.type === 'focus' ? def.targets.map((t) => t.fixtureId) : this.layerIds.heads);
     } else if (def.type === 'strobe' || def.type === 'blinder') this.flashFade.begin(this.now(), ms);
   }
 
@@ -542,6 +545,8 @@ export class Engine {
     // Calm down slowly, but be back within half a second when the beat drops.
     this.calmMix = clamp(this.calmMix + (calm ? dt / 2.5 : -dt / 0.5), 0, 1);
     this.calmTime += dt;
+    this.roam = clamp(this.roam + (calm ? dt / 6 : -dt), 0, 1); // the way over to the slow paths takes its time
+    this.roamPos += (dt * c.motionSpeed) / 3.4; // 0.12 is one round in about half a minute
     this.calmFor = calm ? this.calmFor + dt : 0;
     this.deep = clamp(this.deep + (calm && this.calmFor > c.breakSeconds ? dt / 5 : -dt / 0.5), 0, 1); // long break: almost dark
     const fx = this.clock.fxPos;
@@ -612,16 +617,15 @@ export class Engine {
     const free = LAYERS.filter((k) => !this.held[k]);
     if (!free.length) return;
     const current = this.programOf(free[0]).id;
-    const list = this.#mixList();
-    const next = list[(list.findIndex((p) => p.id === current) + 1) % list.length];
+    const next = nextProgram(this.#mixList(), [...this.recent.filter((id) => id !== current), current], Math.floor(this.clock.pos));
     this.setProgram(next.id, free.length === 2 ? 'all' : free[0], true);
   }
 
-  /** The few heads that stay on as white beams. In a long break those nearest to the DJ. */
+  /** The few heads that stay on. They take turns; in a long break those nearest to the DJ are chosen. */
   #calmBeams(dt) {
     const c = this.calm;
     const long = this.calmFor > c.breakSeconds;
-    const near = (r) => (long ? -this.place.get(r.f.id).row * 10 : 0) + hash(this.place.get(r.f.id).i, this.calmEpoch ?? 0);
+    const near = (r) => (long ? -this.place.get(r.f.id).row * 10 : 0) + hash(this.place.get(r.f.id).i, this.calmEpoch ?? 0, Math.floor(this.calmFor / 24));
     const chosen = new Set(this.calmActive ? this.rig.filter((r) => r.head && !r.stage && this.#inGroup(r, this.programOf('heads').heads))
       .sort((a, b) => near(a) - near(b)).slice(0, long ? c.breakBeams : c.beams).map((r) => r.f.id) : []);
     for (const id of this.layerIds.heads) {
@@ -632,11 +636,11 @@ export class Engine {
 
   #inGroup(r, layer) { return !layer.groups.length || layer.groups.some((g) => r.f.groups.includes(g)); }
 
-  /** What one lamp does in a quiet passage: dim coloured floor, single white beams. */
+  /** What one lamp does in a quiet passage: dim coloured floor, single slow beams. */
   #calmLook(r, place, layer, c) {
     const { calm } = this;
     if (calm.style === 'breathe') return { l: calmLevel(place, this.calmTime) * calm.level * layer.level, c };
-    if (r.head) return { l: ease(this.beamLevels.get(r.f.id) ?? 0) * calm.level, c: this.override.heads ? c : [1, 1, 1] };
+    if (r.head) return { l: ease(this.beamLevels.get(r.f.id) ?? 0) * calm.level, c: this.override.heads || calm.beamColor === 'program' ? c : [1, 1, 1] };
     return { l: calm.washLevel * lerp(1, r.stage ? 0.5 : 0.1, ease(this.deep)), c: this.override.wash ? c : rgb(calm.color) };
   }
 
@@ -667,7 +671,8 @@ export class Engine {
       if (overlay?.full) l = 1;
       else if (on) {
         const dynamics = paused ? 1 : 1 - this.settings.audio.dynamics * (1 - this.energy) * (1 - mix);
-        l = Math.max(lightLevel(layer.light, place, pos.fx, n % 2 === 1) * dynamics, paused ? 0 : drop, paused ? 0 : this.peakMix * 0.35) * (paused ? layer.level : lerp(layer.level, 1, this.peakMix));
+        const beat = onBeat(layer.light) ? 1 : groove(this.genre.groove * (r.head ? 0.8 : 1), pos.fx);
+        l = Math.max(lightLevel(layer.light, place, pos.fx, n % 2 === 1) * dynamics * beat, paused ? 0 : drop, paused ? 0 : this.peakMix * 0.35) * (paused ? layer.level : lerp(layer.level, 1, this.peakMix));
         if (mix > 0) {
           const q = this.#calmLook(r, place, layer, c);
           if (this.calmActive) wheel = q.c; // the wheel turns once, at the start and at the drop
@@ -684,6 +689,10 @@ export class Engine {
       if (r.moves) {
         const m = r.head ? { ...layer.motion, size: clamp(layer.motion.size * (paused ? pos.size : this.sizeNow), 0, 1) } : { type: 'hold', size: 0, pan: 0, tilt: 0, beats: 1, spread: 0 };
         let [u, v] = headPosition(m, place, r.stage ? pos.stage : pos.motion);
+        if (r.head && !paused && this.roam > 0 && this.calm.style === 'spots') {
+          const e = ease(this.roam); const [a, b] = roam(place, this.roamPos);
+          u = lerp(u, a, e); v = lerp(v, b, e);
+        }
         if (r.f.invertPan) u = -u;
         if (r.f.invertTilt) v = -v;
         s.pan = lerp(r.limits.minPan, r.limits.maxPan, (u + 1) / 2);
@@ -752,6 +761,7 @@ export class Engine {
     if (this.closed) { this.#closedLook(scene); return; }
     this.fogLevel = this.#active('fog')?.d.level ?? 0;
     const focus = this.#active('focus')?.d;
+    const headlight = this.#active('headlight')?.d; const noHeads = !this.rig.some((r) => r.head && !r.stage);
     const targets = new Map(focus?.targets.map((t) => [t.fixtureId, t]));
     for (const r of this.rig) {
       const s = scene.get(r.f.id);
@@ -762,6 +772,16 @@ export class Engine {
         const t = targets.get(r.f.id);
         if (t) this.#paint(r, s, { ...t, level: focus.level, color: '#ffffff' });
         else s.l *= focus.restLevel;
+      }
+      if (headlight && !this.#independent(r)) {
+        if (r.head ? !r.stage : noHeads && !r.stage) { // without moving heads the washers do it
+          this.#paint(r, s, { level: headlight.level, color: headlight.color });
+          if (r.moves) {
+            const [u, v] = headPosition({ type: 'hold', size: 0, beats: 1, spread: 0, mirror: true, pan: headlight.pan, tilt: headlight.tilt }, this.place.get(r.f.id), 0);
+            s.pan = lerp(r.limits.minPan, r.limits.maxPan, ((r.f.invertPan ? -u : u) + 1) / 2);
+            s.tilt = lerp(r.limits.minTilt, r.limits.maxTilt, ((r.f.invertTilt ? -v : v) + 1) / 2);
+          }
+        } else s.l *= headlight.restLevel;
       }
       s.l *= this.#master(r);
     }

@@ -31,7 +31,7 @@ LightDesk öffnet sich in einem normalen Fenster. Beim ersten Start fragt es nac
 
 Die mitgelieferte Show passt zu einem Beispiel-Rigg. Eure Geräte haben fast sicher andere Kanäle und Adressen. In dieser Reihenfolge anpassen:
 
-1. **System:** Art-Net-Ziel eintragen (siehe unten).
+1. **DMX / Art-Net:** Ausgang und Ziel eintragen (siehe unten).
 2. **Geräteprofile:** Kanalbelegung mit der Anleitung der Geräte vergleichen und live an der Lampe prüfen (siehe [Geräteprofile](#geräteprofile-und-wertebereiche)). Wichtig ist der Strobe- bzw. Shutter-Kanal: Bei vielen Geräten bedeutet 0 „zu“. Dann einen Bereich *Strobe aus / Shutter offen* anlegen.
 3. **Raum & Patch:** Adressen und Positionen setzen. Aus den Positionen ergeben sich Reihen und Bahnen für die Lauflichter.
 4. **Bewegungsgrenzen:** jeden Moving Head einmessen. Die Beispielwerte sind nur ein vorsichtiger Bereich um die Mitte. Ob dabei jemand geblendet wird, zeigt erst der Test im Raum.
@@ -42,7 +42,7 @@ Die mitgelieferte Show passt zu einem Beispiel-Rigg. Eure Geräte haben fast sic
 
 ```
 DJ-PC (LightDesk, Slave) ──LAN──┐
-                                ├── FOH-PC (LightDesk, Master) ── Art-Net, UDP 6454 ── Node oder USB-Dongle ── DMX
+                                ├── FOH-PC (LightDesk, Master) ── Art-Net, UDP 6454 (oder USB) ── Node oder Interface ── DMX
 Handy, Tablet (Browser) ──WLAN──┘
 ```
 
@@ -59,12 +59,15 @@ Beispiel für ein Club-Netz:
 | Art-Net-Node, falls genutzt | `192.168.200.20` |
 | Broadcast, falls kein festes Ziel | `192.168.200.255` |
 
-Unter *Bearbeiten → System* einstellen:
+Unter *Bearbeiten → DMX / Art-Net* einstellen. Die Seite zeigt auch, ob gerade gesendet wird, und welche Universen die Show benutzt.
 
+- **Ausgabe über:** Art-Net, USB-DMX oder beides parallel.
 - **Netzwerkkarte:** die Karte im Lichtnetz wählen. Das ist wichtig, sobald der PC mehrere hat, z. B. WLAN und Licht-LAN.
 - **Ziel:** am besten die feste IP des Nodes. *Broadcast* berechnet LightDesk selbst aus der gewählten Karte. Für einen USB-Dongle mit Art-Net-Software am selben PC *Dongle an diesem PC* wählen.
 
-Universen zählen ab 0, manche Nodes ab 1. USB-DMX-Interfaces ohne Art-Net werden nicht direkt unterstützt.
+Universen zählen ab 0, manche Nodes ab 1.
+
+**USB-DMX direkt:** Unterstützt werden Interfaces nach dem Protokoll des Enttec DMX USB Pro, auch von DMXking. Anschluss wählen (Windows `COM3`, Linux `/dev/ttyUSB0`), dazu das Universum. Ein Interface gibt ein Universum aus. Nach dem Abziehen verbindet sich LightDesk selbst wieder. Unter Linux muss der Benutzer in der Gruppe `dialout` sein. Einfache Kabel ohne eigenen Prozessor („Open DMX“) werden nicht unterstützt. Diese Ausgabe ist bisher nur mit nachgebildeten Anschlüssen getestet, vor dem Einsatz also bitte am eigenen Interface prüfen.
 
 ### Master und Slave
 
@@ -84,7 +87,7 @@ Auf beiden PCs läuft dasselbe Programm. Die Rolle steht unter *Bearbeiten → R
 
 **Verbindung weg:** Das Licht läuft am Master weiter. Der DJ-PC meldet die Trennung und sperrt Bedienung und Bearbeiten, es wird nichts zum Nachreichen gemerkt. Danach holt er sich selbst den aktuellen Stand.
 
-**Master defekt:** Der DJ-PC legt laufend eine Kopie der Show als `Kopie_vom_Master` ab. Zum Einspringen am DJ-PC die Rolle auf *Master* stellen, unter *Showfiles* die Kopie laden und unter *System* das Art-Net-Ziel eintragen. Den alten Master erst wieder starten, wenn einer der beiden Slave ist, sonst senden beide.
+**Master defekt:** Der DJ-PC legt laufend eine Kopie der Show als `Kopie_vom_Master` ab. Zum Einspringen am DJ-PC die Rolle auf *Master* stellen, unter *Showfiles* die Kopie laden und unter *DMX / Art-Net* das Ziel eintragen. Den alten Master erst wieder starten, wenn einer der beiden Slave ist, sonst senden beide.
 
 ### Musik anschließen
 
@@ -95,11 +98,12 @@ Unter *Bearbeiten → Musik & Ruhephasen* den Eingang wählen und die Analyse st
 
 Als *Taktgeber* gilt der DJ-PC oder der FOH-PC. Läuft die Analyse auf beiden, springt nach etwa zwei Sekunden der andere ein, wenn der gewählte ausfällt.
 
+**Audio-Gain:** Steht auf *Auto* und gleicht laute und leise Quellen selbst aus. Der Regler in der DJ-Ansicht geht von −24 bis +24 dB und braucht keine PIN. Wer ihn bewegt, übernimmt von Hand, *Auto* schaltet zurück. Die Streifen im Regler zeigen Bass und Energie, gut sind etwa 50 bis 70 %. Steht unter *Musik & Ruhephasen* „Übersteuert“, ist das Signal schon vor LightDesk zu laut: dort hilft nur, den Eingang am PC oder Mischpult leiser zu stellen.
+
 So verhält sich die Show:
 
-
 - **Auto-Sync** folgt der erkannten BPM. Tippen auf TAP oder ±1 übernimmt von Hand.
-- **Ruhephase:** Bleiben Bass und Beat einige Sekunden aus, bleiben ein schwaches Grundlicht und wenige weiße Beams. In langen Pausen wird es fast dunkel, nur beim DJ steht noch ein Beam.
+- **Ruhephase:** Bleiben Bass und Beat einige Sekunden aus, bleiben ein schwaches Grundlicht und drei Beams, die langsam durch den Raum wandern und sich abwechseln. In langen Pausen wird es fast dunkel, nur beim DJ bleiben zwei. Anzahl, Tempo und Farbe stehen unter *Musik & Ruhephasen*.
 - **Drop:** Mit dem Beat geht sofort die ganze Fläche an und fällt nach einigen Beats ins Muster zurück.
 - **Phrasen:** Farben und Muster wechseln alle 16 oder 32 Beats oder beim Drop, nicht auf jedem Schlag.
 - **BPM-Kurve** oben: Tempo und Energie der letzten 20 Minuten, Ruhephasen blau.
@@ -133,30 +137,33 @@ Für die fertigen Programme genügt eine Verknüpfung im Autostart des Systems. 
 | --- | --- |
 | Genre | Passt Tempo, Überblendung, Strobe und Ruhephasen an die Musik an (siehe unten). *Auto* erkennt den Stil selbst. |
 | PEAK | Für 20 Sekunden mehr Licht und Bewegung. Noch einmal tippen beendet es. |
-| Programme | In fünf Gruppen, Wechsel mit Überblendung. *Auto-Mix* wechselt nach einer einstellbaren Zahl von Beats selbst. |
+| Programme | Alle auf einen Blick oder in fünf Gruppen, Wechsel mit Überblendung. *Auto-Mix* wechselt nach einer einstellbaren Zahl von Beats selbst und achtet darauf, dass sich Washer, Beams, Muster und Farben abwechseln. |
 | Auswahl gilt für | Programme und Farben für alles, nur für Washer oder nur für Heads. So laufen zwei Programme gleichzeitig. |
 | Farb-Pool | Mehrere Farben gleichzeitig wählen. Programme mit dem Schild *Pool* nutzen sie, alle anderen behalten ihre festen Farben. |
 | Override | Färbt alles in einer Farbe, bis die Zeit abläuft. Das Muster läuft weiter. |
 | Washer, Heads | Eigener Dimmer je Gruppe. Pause friert die Gruppe ein, auch der Auto-Mix lässt sie dann in Ruhe. |
-| Specials | Strobe und Blinder wirken sofort und nur solange gehalten. Discokugel und Blackouts schalten um. |
+| Specials | Strobe und Blinder wirken sofort und nur solange gehalten. Headlight, Discokugel und Blackouts schalten um. *Headlight* macht alle Floor-Heads hell und offen und dimmt den Rest, nach 20 Sekunden endet es von selbst. Bitte die Richtung unter *Specials* so einstellen, dass niemand geblendet wird. |
+| Audio-Gain | Empfindlichkeit der Beat-Erkennung, *Auto* regelt selbst. |
+| Einstellungen, DJ-Ansicht, Sperren | Nach der PIN bleibt die Station offen, auch beim Wechsel zurück zur DJ-Ansicht. Gesperrt wird mit *Sperren* oder nach 60 Minuten ohne Bedienung (unter *System* änderbar, 0 = nie). |
 | Grundlicht | Parkt den Floor in ruhigem Licht. Die Bühne bleibt frei. Noch einmal tippen oder ein Programm wählen gibt ihn zurück. |
 | Szenen / Show | Szenen für Bühne oder Fasching mit *Zurück* und *Weiter*. |
 | Bühne | Eigener Dimmer. *Läuft mit Floor* oder *Unabhängig*. |
 
 Override und Specials können nach einer eingestellten Zeit von selbst enden, der Balken im Button zeigt den Rest. Lässt eine Station die Verbindung fallen, endet ein gehaltener Strobe von selbst.
 
-**Was gewinnt?** Von unten nach oben: Programm → Override → Grundlicht → Szene → Discokugel → Standlicht → Strobe/Blinder (nicht auf Standlicht) → Blackout (außer Lampen mit „Bei Blackout anlassen“). Außerhalb der Betriebszeit ersetzt Putzlicht oder Standby alles.
+**Was gewinnt?** Von unten nach oben: Programm → Override → Grundlicht → Szene → Discokugel oder Headlight → Standlicht → Strobe/Blinder (nicht auf Standlicht) → Blackout (außer Lampen mit „Bei Blackout anlassen“). Außerhalb der Betriebszeit ersetzt Putzlicht oder Standby alles.
 
 ### Genres
 
 | Profil | Verhalten | *Auto* wählt es bei |
 | --- | --- | --- |
 | MIX | die allgemeinen Einstellungen, alle Programme | allem, was sonst nicht passt |
-| HOUSE / TECHNO | lange, weiche Bewegungen, zwei Farben oder Weiß | 118–136 BPM |
+| HOUSE / TECHNO | Lauflichter und Pulse auf jedem Beat, weiche Übergänge, Farbpaare, kein Strobe von selbst | 118–136 BPM |
 | DnB CHILL | halbes Tempo, schwebende Flächen, Strobe halb so stark | 160–185 BPM, gebrochener Beat, wenig Bass |
-| DnB NEURO | harte Beam-Schnitte, kurzer Strobe beim Drop, stehende Beams in Ruhephasen | 160–185 BPM, gebrochener Beat, viel Bass |
+| DnB NEURO | harte Beam-Schnitte, kurzer Strobe beim Drop | 160–185 BPM, gebrochener Beat, viel Bass |
 | HARDTEKK | schnelle Chaser in Rot/Weiß, Strobe beim Drop und bei viel Bass | 145–200 BPM, gerader Beat |
 
+- *Beat-Puls ruhiger Muster* (unter *Genres*) lässt auch Flächen und Wellen auf jedem Beat atmen. Bei MIX und HOUSE ist er an.
 - *Auto* braucht etwa eine halbe Minute Musik und bleibt mindestens 45 Sekunden bei einem Profil. Halb oder doppelt gemessenes Tempo rechnet es um. Ein Tipp auf ein Genre schaltet *Auto* ab.
 - Ein Tipp auf ein Genre startet auch ein passendes Programm. *Auto* wechselt Programme nur, wenn der Auto-Mix läuft.
 - Alles ist unter *Bearbeiten → Genres* einstellbar. Bei laufender Musik stehen dort die Messwerte. Die Grenzen sind an künstlichen Signalen abgestimmt und müssen vermutlich an echte Musik angepasst werden.

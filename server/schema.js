@@ -3,6 +3,8 @@ import { CATEGORIES, PER_CATEGORY, POOL, POOL_DEFAULT } from '../shared/colors.j
 import { parseNode } from './node.js';
 import { DEFAULT_GENRES } from '../shared/genres.js';
 import { GAIN_MAX } from '../shared/beat-detector.js';
+import { SHOW_VERSION, upgradeShow } from './upgrade.js';
+import { isPort } from './usbdmx.js';
 import { RANGE_TYPES } from '../shared/ranges.js';
 import { defaultAuth, parseAuth } from './auth.js';
 
@@ -18,12 +20,12 @@ export const CHANNEL_TYPES = ['dimmer', 'red', 'green', 'blue', 'white', 'amber'
 export const FIXTURE_TYPES = ['washer', 'par', 'bar', 'moving-head', 'fogger', 'other'];
 export const LIGHT_TYPES = ['static', 'chase', 'pingpong', 'wave', 'pulse', 'alternate', 'sparkle', 'accent'];
 export const DIRECTIONS = ['front-back', 'back-front', 'left-right', 'right-left', 'center-out', 'out-center', 'diagonal', 'diagonal-back', 'rings'];
-export const COLOR_MODES = ['static', 'split', 'rows', 'rails', 'cycle', 'gradient'];
+export const COLOR_MODES = ['static', 'split', 'rows', 'rails', 'cycle', 'gradient', 'checker'];
 export const MOTION_TYPES = ['hold', 'sweep', 'fan', 'wave', 'circle', 'eight', 'beat-positions', 'cross-fan', 'tunnel'];
-export const SPECIAL_TYPES = ['focus', 'strobe', 'blinder', 'blackout', 'floor-blackout', 'fog'];
+export const SPECIAL_TYPES = ['headlight', 'focus', 'strobe', 'blinder', 'blackout', 'floor-blackout', 'fog'];
 export const SPEEDS = [0.5, 1, 2];
 /** The DJ screen never scrolls, so the number of tiles is bounded. */
-export const MAX = { programs: CATEGORIES.length * PER_CATEGORY, overlays: 12, specials: 8, fixtures: 512, scenes: 100, moods: 6, genres: 6 };
+export const MAX = { programs: CATEGORIES.length * PER_CATEGORY, overlays: 12, specials: 12, fixtures: 512, scenes: 100, moods: 6, genres: 6 };
 export const ZONES = ['floor', 'stage'];
 
 const fail = (where, msg) => { throw new Error(`${where}: ${msg}`); };
@@ -174,7 +176,7 @@ function parseGenre(v, programs) {
   if (auto && (auto.minBpm > auto.maxBpm || auto.minKicks > auto.maxKicks || auto.minBass > auto.maxBass)) fail(w, 'Minimum liegt über dem Maximum');
   return {
     id: id(v.id, w), name: text(v.name, 'Genre', 16), fade: fade(v.fade), speed: num(v.speed, 1, 0.1, 2), size: num(v.size, 1, 0.1, 1.5), tempo: oneOf(v.tempo, SPEEDS, 1),
-    phrase: maybe(v.phrase, 8, 256), flash: num(v.flash, 1, 0, 1), peakStrobe: bool(v.peakStrobe),
+    phrase: maybe(v.phrase, 8, 256), flash: num(v.flash, 1, 0, 1), groove: num(v.groove, 0, 0, 1), peakStrobe: bool(v.peakStrobe),
     programs: arr(v.programs, w, MAX.programs).filter((p) => programs.has(p)),
     accent: { on: oneOf(ac.on, ['none', 'drop', 'bass'], 'none'), type: oneOf(ac.type, ['strobe', 'blinder'], 'strobe'), level: num(ac.level, 0.8, 0, 1), rate: num(ac.rate, 8, 1, 12) },
     calm: Object.fromEntries(Object.entries(calm).filter(([, x]) => x !== null)), auto: auto || null,
@@ -207,6 +209,7 @@ function parseSpecial(v, fixtures) {
     fadeOut: int(v.fadeOut, type === 'floor-blackout' ? 4000 : 500, 0, 15000),
     level: num(v.level, 1, 0, 1),
     ...((type === 'strobe' || type === 'blinder') && { color: hex(v.color), heads: bool(v.heads, true) }),
+    ...(type === 'headlight' && { color: hex(v.color), restLevel: num(v.restLevel, 0.35, 0, 1), pan: num(v.pan, 0, -1, 1), tilt: num(v.tilt, 0, -1, 1) }),
     ...(type === 'blackout' && { includeStage: bool(v.includeStage, true) }),
     ...(type === 'strobe' && { rate: num(v.rate, 8, 1, 12) }),
     ...(type === 'focus' && {
@@ -243,7 +246,8 @@ function parseFixture(v, profiles, groups) {
 export function parseShow(v) {
   obj(v, 'Show');
   if (v.format !== 'lightdesk-show') fail('Show', 'keine LightDesk-Show-Datei (format fehlt)');
-  if (v.version !== 1) fail('Show', `Version ${v.version} wird nicht unterstützt`);
+  if (![1, SHOW_VERSION].includes(v.version)) fail('Show', `Version ${v.version} wird nicht unterstützt`);
+  v = upgradeShow(v);
   const profiles = unique(arr(v.profiles, 'Profile', 300).map(parseProfile), 'Profile');
   const groups = unique(arr(v.groups, 'Gruppen', 100).map((g) => ({ id: id(obj(g, 'Gruppe').id, 'Gruppe'), name: text(g.name, 'Gruppe') })), 'Gruppen');
   const byId = (l) => new Map(l.map((x) => [x.id, x]));
@@ -255,7 +259,7 @@ export function parseShow(v) {
   if (!programs.length) fail('Programme', 'mindestens ein Programm nötig');
   const genres = unique(arr(v.genres?.length ? v.genres : DEFAULT_GENRES, 'Genres', MAX.genres).map((g) => parseGenre(g, byId(programs))), 'Genres');
   return {
-    format: 'lightdesk-show', version: 1, name: text(v.name, 'Show'),
+    format: 'lightdesk-show', version: SHOW_VERSION, name: text(v.name, 'Show'),
     room: { frontLabel: text(v.room?.frontLabel, 'FOH', 20), backLabel: text(v.room?.backLabel, 'DJ', 20), stageLabel: text(v.room?.stageLabel, 'Bühne', 20) },
     limits: parseLimits(v.limits ?? { minPan: 0, maxPan: 255, minTilt: 0, maxTilt: 255 }, 'Globale Limits'),
     profiles, groups, fixtures, programs, genres,
@@ -270,12 +274,18 @@ export function parseShow(v) {
 export const SHOW_SECTIONS = ['name', 'room', 'limits', 'profiles', 'groups', 'fixtures', 'programs', 'genres', 'overlays', 'specials', 'moods', 'scenes', 'statics'];
 
 export function parseSettings(v = {}) {
+  // Defaults that have changed since: only untouched values of an older file move along.
+  const was = (x, old, now) => (v.format === undefined && x === old ? now : x);
   const a = v.artnet ?? {}; const m = v.motion ?? {}; const c = v.calm ?? {}; const au = v.audio ?? {};
   const targets = arr(a.targets, 'Art-Net-Ziele', 16).map((t) => String(t).trim()).filter(Boolean);
   for (const t of targets) if (t !== 'auto' && !net.isIPv4(t)) fail('Art-Net', `"${t}" ist keine IPv4-Adresse`);
   const bindIp = text(a.bindIp, '');
   if (bindIp && !net.isIPv4(bindIp)) fail('Art-Net', `Netzwerkkarte: "${bindIp}" ist keine IPv4-Adresse`);
+  const usbPort = text(v.usb?.port, '');
+  if (usbPort && !isPort(usbPort)) fail('USB-DMX', `"${usbPort}" ist kein USB-Anschluss (COM3, /dev/ttyUSB0)`);
   return {
+    format: 2,
+    output: oneOf(v.output, ['artnet', 'usb', 'both'], 'artnet'), usb: { port: usbPort, universe: int(v.usb?.universe, 0, 0, 32767) },
     artnet: { enabled: bool(a.enabled, true), targets: targets.length ? targets : ['auto'],
       port: int(a.port, 6454, 1, 65535), bindIp },
     motion: { smoothingMs: int(m.smoothingMs, 350, 100, 2000), maxSpeed: num(m.maxSpeed, 0.6, 0.05, 2) },
@@ -285,15 +295,15 @@ export function parseSettings(v = {}) {
       bassThreshold: c.bassThreshold > 0.5 ? 0.3 : num(c.bassThreshold, 0.3, 0.05, 0.5), // higher values come from the time when the bars were always full
       resumeBeats: int(c.resumeBeats, 2, 1, 16),
       motionSpeed: num(c.motionSpeed, 0.12, 0, 1), level: num(c.level, 0.55, 0.05, 1),
-      style: oneOf(c.style, ['spots', 'breathe'], 'spots'), color: hex(c.color, '#ff1020'), washLevel: num(c.washLevel, 0.18, 0, 1), beams: int(c.beams, 2, 0, 12),
-      breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(c.breakBeams, 1, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
+      style: oneOf(c.style, ['spots', 'breathe'], 'spots'), color: hex(c.color, '#ff1020'), washLevel: num(c.washLevel, 0.18, 0, 1), beams: int(was(c.beams, 2, 3), 3, 0, 12), beamColor: oneOf(c.beamColor, ['program', 'white'], 'program'),
+      breakSeconds: int(c.breakSeconds, 20, 5, 600), breakBeams: int(was(c.breakBeams, 1, 2), 2, 0, 12), dropBeats: int(c.dropBeats, 4, 0, 32) },
     audio: { latencyMs: int(au.latencyMs, 20, -200, 500), signalLossSeconds: int(au.signalLossSeconds, 45, 10, 600),
       dynamics: num(au.dynamics, 0.25, 0, 1), source: oneOf(au.source, ['slave', 'local'], 'slave') },
     autoMix: { beats: int(v.autoMix?.beats, 128, 16, 1024), peakSeconds: int(v.autoMix?.peakSeconds, 20, 5, 120) },
     fades: { default: num(v.fades?.default, 4, 0.5, 15), overlay: num(v.fades?.overlay, 0.8, 0, 15) },
     mobile: { enabled: bool(v.mobile?.enabled), dj: bool(v.mobile?.dj, true), cues: bool(v.mobile?.cues, true), allowEdit: bool(v.mobile?.allowEdit),
       deskIps: arr(v.mobile?.deskIps, 'Feste Stationen', 32).map((t) => String(t).trim()).filter(Boolean).map((t) => (net.isIPv4(t) ? t : fail('Feste Stationen', `"${t}" ist keine IPv4-Adresse`))) },
-    editLockMinutes: int(v.editLockMinutes, 10, 1, 240),
+    editLockMinutes: int(was(v.editLockMinutes, 10, 60), 60, 0, 600),
   };
 }
 

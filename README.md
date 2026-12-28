@@ -14,7 +14,7 @@ LightDesk steuert das Licht in Clubs und auf Veranstaltungen passend zur Musik. 
 
 ### Funktionen
 
-- **Musik:** erkennt Beat, Tempo, Ruhephasen und Drops, auf Wunsch auch das Genre
+- **Musik:** erkennt Beat, Tempo, Ruhephasen und Drops, auf Wunsch auch das Genre, mit automatischer Aussteuerung
 - **Show:** Programme, Farb-Pool, Strobe, Blinder und Blackout, Washer und Moving Heads getrennt steuerbar
 - **Bühne:** Szenen, Grundlicht und Standlicht unabhängig vom Floor
 - **Zwei PCs:** FOH-PC als Master, DJ-PC als Slave, dazu Handy und Tablet im Browser
@@ -34,7 +34,7 @@ LightDesk steuert das Licht in Clubs und auf Veranstaltungen passend zur Musik. 
 
 2. Rolle wählen: **Master** am Lichtrechner (auch bei nur einem PC), **Slave** am DJ-PC.
 3. Auf *Bearbeiten* tippen. Die PIN ist anfangs **1234**, bitte gleich unter *System* ändern.
-4. Unter *System* das Art-Net-Ziel eintragen.
+4. Unter *DMX / Art-Net* den Ausgang wählen: Art-Net, USB-DMX oder beides.
 5. Geräteprofile, Patch und Bewegungsgrenzen an die eigenen Lampen anpassen. Die mitgelieferte Show ist nur ein Beispiel.
 
 Windows warnt beim ersten Start, weil die Datei nicht signiert ist: *Weitere Informationen → Trotzdem ausführen*. Die Firewall für private Netzwerke freigeben.
@@ -107,7 +107,7 @@ The interface is in German. Menu names below are given as they appear on screen,
 
 ### Features
 
-- **Music:** detects beat, tempo, breakdowns and drops, and optionally the genre
+- **Music:** detects beat, tempo, breakdowns and drops, and optionally the genre, with automatic gain
 - **Show:** programs, colour pool, strobe, blinder and blackout, with separate control of washers and moving heads
 - **Stage:** scenes, mood light and static light, independent of the dance floor
 - **Two PCs:** FOH PC as master, DJ PC as slave, plus phones and tablets in the browser
@@ -127,7 +127,7 @@ The interface is in German. Menu names below are given as they appear on screen,
 
 2. Choose the role: **Master** on the lighting PC (also if you only have one PC), **Slave** on the DJ PC.
 3. Tap *Bearbeiten* (edit). The initial PIN is **1234**, please change it under *System* right away.
-4. Enter the Art-Net target under *System*.
+4. Choose the output under *DMX / Art-Net*: Art-Net, USB-DMX or both.
 5. Adapt the fixture profiles (*Geräteprofile*), patch (*Raum & Patch*) and movement limits (*Bewegungsgrenzen*) to your lamps. The included show is only an example.
 
 Windows shows a warning on first start because the file is not signed: choose *More info → Run anyway*. Allow access for private networks in the firewall.

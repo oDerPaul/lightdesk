@@ -1,5 +1,6 @@
 import { h } from '../dom.js';
 import { S, edit, on } from '../store.js';
+import { closeDropdown, dropdownOpen } from './dropdown.js';
 import { PAGES as OPERATE } from './operate.js';
 import { PAGES as RIG } from './rig.js';
 import { PAGES as SHOW } from './show.js';
@@ -30,18 +31,18 @@ export function editView() {
   }
 
   // New data must never pull the form away under a finger or in the middle of typing.
-  const busy = () => down || document.activeElement?.matches?.('.page input:not([type=checkbox], [type=range], [type=color]), .page textarea');
+  const busy = () => down || dropdownOpen() || document.activeElement?.matches?.('.page input:not([type=checkbox], [type=range], [type=color]), .page textarea');
   const later = () => setTimeout(() => { if (pending && !busy()) render(); }, 60);
   const change = () => { if (busy()) pending = true; else render(); };
   const press = () => { down = true; if (performance.now() - touched > 20000) { touched = performance.now(); edit('touch'); } };
   const lift = () => { down = false; later(); };
   let touched = performance.now();
   window.addEventListener('pointerdown', press, true); window.addEventListener('pointerup', lift, true); window.addEventListener('pointercancel', lift, true);
-  page.addEventListener('focusout', later);
+  page.addEventListener('focusout', later); window.addEventListener('dropdownclose', later);
   const off = [on('config', change), on('live', () => live?.forEach((e) => e.live())), on('audio', change), on('lineup', change)];
   render(true);
   return { el: h('div', { class: 'edit' }, nav, page), dispose: () => {
-    off.forEach((f) => f());
+    off.forEach((f) => f()); window.removeEventListener('dropdownclose', later); closeDropdown();
     pageDef().leave?.();
     window.removeEventListener('pointerdown', press, true); window.removeEventListener('pointerup', lift, true); window.removeEventListener('pointercancel', lift, true);
     if (S.edit) edit('test', { items: [] });

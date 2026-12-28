@@ -96,8 +96,9 @@ function paletteOf(p) {
 const usesPool = (p) => (p.wash.level > 0 && p.wash.colorSource === 'pool') || (p.heads.level > 0 && p.heads.colorSource === 'pool');
 
 export function programTiles(category) {
-  return S.show.programs.filter((p) => p.category === category).map((p) => {
-    const t = tile({ cls: 'program', label: p.name, hint: p.hint, press: () => send({ t: 'program', id: p.id, target }) });
+  const list = category === 'all' ? CATEGORIES.flatMap(([k]) => S.show.programs.filter((p) => p.category === k)) : S.show.programs.filter((p) => p.category === category);
+  return list.map((p) => {
+    const t = tile({ cls: 'program', label: p.name, hint: p.hint, title: p.hint, press: () => send({ t: 'program', id: p.id, target }) });
     const line = h('i', { class: 'palette' }); t.append(line);
     const tag = h('span', { class: 'left' }); t.append(tag);
     t.refresh = () => { line.style.background = gradient(paletteOf(p)); const w = st().program === p.id; const hd = st().headProgram === p.id;
@@ -109,7 +110,7 @@ export function programTiles(category) {
 
 /** Category tabs for the programs; a dot marks where the running program lives. */
 export function categoryTabs(rebuild) {
-  const used = CATEGORIES.filter(([k]) => S.show.programs.some((p) => p.category === k));
+  const used = [['all', 'Alle'], ...CATEGORIES.filter(([k]) => S.show.programs.some((p) => p.category === k))];
   const stored = pref.get('category', '');
   const current = used.some(([k]) => k === stored) ? stored : used[0][0];
   const el = h('div', { class: 'seg', role: 'tablist' }, used.map(([k, l]) => h('button', { role: 'tab', class: k === current ? 'sel' : '', 'aria-selected': `${k === current}`, onclick: () => { pref.set('category', k); rebuild(); } }, l)));
@@ -231,18 +232,21 @@ export function djView() {
   const genreBox = h('div', { class: 'genre-box', hidden: !access.dj }); let genres;
   const el = h('div', { class: 'dj' }, h('nav', { class: 'tabs', role: 'tablist' }, tabs, genreBox, picker), body, strip, closed);
 
-  const columns = (n) => (n > 4 ? 3 : 2);
+  const pool = () => { // which colours the programs may use, and everything in one colour now: both in reach at once
+    const all = colorArea(build); const own = poolTiles(); const over = overlayTiles();
+    return { note: all.note, own, over, all: [...own, ...over, ...all.all.slice(-1)] };
+  };
 
   function clubTab() {
-    const cat = categoryTabs(build); const programs = programTiles(cat.current); const colors = colorArea(build);
+    const cat = categoryTabs(build); const programs = programTiles(cat.current); const colors = pool();
     const mix = h('button', { class: 'btn toggle', onclick: () => send({ t: 'autoMix', on: !st().autoMix }) }, 'Auto-Mix');
     mix.refresh = () => { mix.classList.toggle('sel', st().autoMix); mix.setAttribute('aria-pressed', st().autoMix); };
     const sp = specialTiles(); const mo = moodTiles();
     tiles = [...programs, cat.el, ...colors.all, ...sp, ...mo, mix];
     return h('div', { class: 'club' },
-      area(cat.el, 'programs', mix, grid(programs, columns(programs.length))),
-      area(colors.el, 'overlays', null, colors.note, grid(colors.tiles, colors.tiles.length > 8 ? 3 : 2)),
-      h('div', { class: 'stack' }, area('Specials', 'specials', null, grid(sp, 2)), mo.length ? area('Grundlicht Floor', 'moods', null, grid(mo, 2)) : null));
+      area(cat.el, 'programs', mix, h('div', { class: `grid fit${programs.length > 20 ? ' dense' : ''}` }, programs)),
+      h('div', { class: 'stack' }, area('Farb-Pool', 'pool-area', null, grid(colors.own, 4)), area('Override', 'overlays', colors.note, grid(colors.over, colors.over.length > 12 ? 5 : 4))),
+      h('div', { class: 'stack' }, area('Specials', 'specials', null, grid(sp, sp.length > 4 ? 3 : 2)), mo.length ? area('Grundlicht Floor', 'moods', null, grid(mo, 2)) : null));
   }
 
   function showTab() {

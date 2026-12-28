@@ -1,5 +1,6 @@
 import { h, pct } from '../dom.js';
 import { S } from '../store.js';
+import { dropdown } from './dropdown.js';
 
 const field = (label, input, span) => h('label', { class: `field${span ? ' span' : ''}` }, h('span', {}, label), input);
 export const text = (label, value, set, props = {}) => field(label, h('input', { type: 'text', value, maxLength: 60, ...props, onchange: (e) => set(e.target.value) }));
@@ -7,7 +8,7 @@ export function num(label, value, set, { min, max, step = 1, empty } = {}) {
   return field(label, h('input', { type: 'number', inputMode: 'decimal', value: value ?? '', min, max, step, placeholder: empty ?? '',
     onchange: (e) => { const v = e.target.value; if (v === '' && empty) set(null); else if (v !== '' && Number.isFinite(+v)) set(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, +v))); else e.target.value = value ?? ''; } }));
 }
-export const select = (label, value, options, set) => field(label, h('select', { onchange: (e) => set(options[e.target.selectedIndex][0]) }, options.map(([v, l]) => h('option', { selected: v === value }, l))));
+export const select = (label, value, options, set) => h('div', { class: 'field' }, h('span', {}, label), dropdown(value, options, set, { label })); // no <label>: it would send its taps on to the button
 export const check = (label, value, set) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: value, onchange: (e) => set(e.target.checked) }), h('span', {}, label));
 export const color = (label, value, set) => field(label, h('input', { type: 'color', value, onchange: (e) => set(e.target.value) }));
 export function range(label, value, set, { live, max = 100 } = {}) { // 0..1

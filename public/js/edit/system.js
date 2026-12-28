@@ -34,9 +34,9 @@ function music({ refresh }) {
     form(select('Gerät', audio.deviceId, [['', 'Standardgerät'], ...(desktopPossible() ? [[DESKTOP, 'Desktop-Audio (was dieser PC abspielt)']] : []), ...found.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => [d.deviceId, d.label || `Eingang ${i + 1}`])], async (deviceId) => { await startAudio({ deviceId }); found = await devices(); refresh(); }), level),
     audio.deviceId === DESKTOP && !window.lightdesk ? h('p', { class: 'note' }, 'Im Browser im Auswahlfenster den ganzen Bildschirm wählen und „Audio teilen“ einschalten. Unter Linux geben Browser keinen Desktop-Ton frei, dort das LightDesk-Programm verwenden.') : null,
     h('div', { class: 'buttons' }, audio.running ? btn('Analyse hier beenden', stopAudio) : btn('Musik an diesem PC analysieren', async () => { await startAudio(); found = await devices(); refresh(); }, 'accent', { disabled: !audioPossible() })), box,
-    h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v }), { max: 50 }), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Bewegungstempo in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v })),
-      select('Lichtbild in Ruhe', c.style, [['spots', 'Grundlicht und einzelne weiße Beams'], ['breathe', 'alle Lampen atmen langsam']], (style) => set('calm', { style })),
-      c.style === 'spots' ? [color('Farbe des Grundlichts', c.color, (v) => set('calm', { color: v })), range('Helligkeit des Grundlichts', c.washLevel, (v) => set('calm', { washLevel: v })), num('Weiße Beams', c.beams, (v) => set('calm', { beams: v }), { min: 0, max: 12 }),
+    h('h3', {}, 'Ruhephasen'), form(check('Ruhephasen automatisch erkennen', c.enabled, (enabled) => set('calm', { enabled })), num('Ruhig nach s ohne Beat', c.holdSeconds, (v) => set('calm', { holdSeconds: v }), { min: 1, max: 30, step: 0.5 }), range('Bass-Schwelle', c.bassThreshold, (v) => set('calm', { bassThreshold: v }), { max: 50 }), num('Weiter nach Kicks', c.resumeBeats, (v) => set('calm', { resumeBeats: v }), { min: 1, max: 16 }), range('Tempo der Beams in Ruhe', c.motionSpeed, (v) => set('calm', { motionSpeed: v })), range('Helligkeit in Ruhe', c.level, (v) => set('calm', { level: v })),
+      select('Lichtbild in Ruhe', c.style, [['spots', 'Grundlicht und einzelne wandernde Beams'], ['breathe', 'alle Lampen atmen langsam']], (style) => set('calm', { style })),
+      c.style === 'spots' ? [color('Farbe des Grundlichts', c.color, (v) => set('calm', { color: v })), range('Helligkeit des Grundlichts', c.washLevel, (v) => set('calm', { washLevel: v })), select('Farbe der Beams', c.beamColor, [['program', 'wie im Programm'], ['white', 'weiß']], (beamColor) => set('calm', { beamColor })), num('Wandernde Beams', c.beams, (v) => set('calm', { beams: v }), { min: 0, max: 12 }),
         num('Lange Pause ab s', c.breakSeconds, (v) => set('calm', { breakSeconds: v }), { min: 5, max: 600 }), num('Beams in langer Pause (beim DJ)', c.breakBeams, (v) => set('calm', { breakBeams: v }), { min: 0, max: 12 })] : null,
       num('Drop: volle Fläche für Beats', c.dropBeats, (v) => set('calm', { dropBeats: v }), { min: 0, max: 32 })),
     h('h3', {}, 'Takt'), form(num('Verzögerung ausgleichen in ms', a.latencyMs, (v) => set('audio', { latencyMs: v }), { min: -200, max: 500 }), num('Stille gilt als Signalausfall nach s', a.signalLossSeconds, (v) => set('audio', { signalLossSeconds: v }), { min: 10, max: 600 }), range('Helligkeit folgt der Lautstärke', a.dynamics, (v) => set('audio', { dynamics: v })), num('Auto-Mix wechselt nach Beats', S.settings.autoMix.beats, (v) => set('autoMix', { beats: v }), { min: 16, max: 1024, step: 16 })));
@@ -72,10 +72,27 @@ function artnet({ refresh }) {
   const a = S.settings.artnet; const card = S.networks.find((n) => n.address === a.bindIp);
   const mode = ownTarget ? 'own' : a.targets.length === 1 && ['auto', '127.0.0.1'].includes(a.targets[0]) ? a.targets[0] : 'own';
   const cards = [['', 'automatisch (System entscheidet)'], ...S.networks.map((n) => [n.address, `${n.address} (${n.name})`]), ...(a.bindIp && !card ? [[a.bindIp, `${a.bindIp} (hier nicht vorhanden)`]] : [])];
-  return form(check('Ausgabe aktiv', a.enabled, (enabled) => set('artnet', { enabled })), select('Netzwerkkarte', a.bindIp, cards, (bindIp) => set('artnet', { bindIp })),
+  return form(select('Netzwerkkarte', a.bindIp, cards, (bindIp) => set('artnet', { bindIp })),
     select('Ziel', mode, [['auto', `Broadcast (${card?.broadcast ?? '255.255.255.255'})`], ['127.0.0.1', 'Dongle an diesem PC (127.0.0.1)'], ['own', 'eigene IP-Adresse …']], (v) => { ownTarget = v === 'own'; if (ownTarget) refresh(); else set('artnet', { targets: [v] }); }),
     mode === 'own' ? text('IP des Nodes (mehrere mit Komma)', a.targets.filter((t) => t !== 'auto').join(', '), (v) => { ownTarget = false; set('artnet', { targets: v.split(/[\s,;]+/).filter(Boolean) }); }, { maxLength: 300, placeholder: 'z. B. 192.168.200.20' }) : null,
     num('UDP-Port', a.port, (port) => set('artnet', { port }), { min: 1, max: 65535 }));
+}
+
+/** Everything about the way out to the lamps, apart from the patch. */
+function output(ctx) {
+  const { artnet: a, usb: u, output: mode } = S.settings;
+  const used = new Map(); for (const f of S.show.fixtures) used.set(f.universe, (used.get(f.universe) ?? 0) + 1);
+  const row = (name, x) => h('tr', {}, h('td', {}, name), h('td', { class: x?.enabled && x.error ? 'bad' : '' }, !x?.enabled ? 'aus' : x.error ?? 'sendet'));
+  const status = h('table', { class: 'status' });
+  status.live = () => { const key = JSON.stringify([S.state.artnet, S.state.usb]); if (status.key !== key) { status.key = key; status.replaceChildren(row('Art-Net', S.state.artnet), row('USB-DMX', S.state.usb)); } };
+  const ports = S.serial ?? [];
+  return h('div', {}, status,
+    h('h3', {}, 'Ausgang'), form(check('Ausgabe aktiv', a.enabled, (enabled) => set('artnet', { enabled })), select('Ausgabe über', mode, [['artnet', 'Art-Net (Netzwerk)'], ['usb', 'USB-DMX'], ['both', 'beides parallel']], (v) => set('output', v))),
+    mode !== 'usb' ? [h('h3', {}, 'Art-Net'), artnet(ctx), h('p', { class: 'note' }, 'Am zuverlässigsten ist die feste IP des Nodes. Sie muss im selben Netz liegen wie die gewählte Karte.')] : null,
+    mode !== 'artnet' ? [h('h3', {}, 'USB-DMX'), form(select('Anschluss', u.port, [['', 'bitte wählen'], ...ports.map((p) => [p, p.replace('/dev/serial/by-id/', '')]), ...(u.port && !ports.includes(u.port) ? [[u.port, `${u.port} (gerade nicht da)`]] : [])], (port) => set('usb', { port })), num('Universum', u.universe, (universe) => set('usb', { universe }), { min: 0, max: 32767 })),
+      h('div', { class: 'buttons' }, btn('Anschlüsse neu suchen', () => edit('ports'))), h('p', { class: 'note' }, S.kind === 'slave' ? 'Gemeint sind die Anschlüsse des Masters (FOH-PC), nicht dieses PCs.' : 'Ein USB-Interface gibt genau ein Universum aus.'), h('p', { class: 'note' }, 'Unterstützt werden Interfaces nach Enttec DMX USB Pro, auch DMXking. Einfache Kabel ohne eigenen Prozessor (Open DMX) gehen nicht.')] : null,
+    h('h3', {}, 'Universen dieser Show'), h('table', {}, [...used].sort(([x], [y]) => x - y).map(([n, count]) => h('tr', {}, h('td', {}, `Universum ${n}`), h('td', {}, `Art-Net: Net ${n >> 8}, Subnetz ${(n >> 4) & 15}, Universum ${n & 15}`), h('td', { class: 'quiet' }, `${count} ${count === 1 ? 'Gerät' : 'Geräte'}`)))),
+    h('p', { class: 'note' }, 'Das Universum jeder Lampe steht unter Geräte. LightDesk zählt ab 0, manche Nodes zählen ab 1.'));
 }
 
 /** Applies to this PC only; everything else on these pages belongs to the master. */
@@ -85,13 +102,10 @@ let kind = null; let first = null; let ownTarget = false;
 function system({ refresh }) {
   let pin = ''; kind ??= S.secretType;
   const save = async (type, secret) => { if (await edit('secret', { type, secret })) { notice(type === 'pin' ? 'Neue PIN gilt ab sofort' : 'Neues Muster gilt ab sofort'); first = null; refresh(); } };
-  return h('div', {}, window.lightdesk ? h('div', { class: 'buttons' }, btn('LightDesk beenden', () => window.lightdesk.quit(), 'danger')) : null, h('h3', {}, 'Art-Net-Ausgabe'), S.state.artnet.error ? h('p', { class: 'warnbox' }, S.state.artnet.error) : null,
-    artnet({ refresh }),
-    h('p', { class: 'note' }, 'Am zuverlässigsten ist die feste IP des Nodes. Sie muss im selben Netz liegen wie die gewählte Karte.'),
-    h('h3', {}, 'Übergänge und Mechanik'), form(num('Standard-Überblendzeit in s', S.settings.fades.default, (v) => set('fades', { default: v }), { min: 0.5, max: 15, step: 0.5 }), num('Überblendung bei Farben in s', S.settings.fades.overlay, (v) => set('fades', { overlay: v }), { min: 0, max: 15, step: 0.1 }),
+  return h('div', {}, window.lightdesk ? h('div', { class: 'buttons' }, btn('LightDesk beenden', () => window.lightdesk.quit(), 'danger')) : null, h('h3', {}, 'Übergänge und Mechanik'), form(num('Standard-Überblendzeit in s', S.settings.fades.default, (v) => set('fades', { default: v }), { min: 0.5, max: 15, step: 0.5 }), num('Überblendung bei Farben in s', S.settings.fades.overlay, (v) => set('fades', { overlay: v }), { min: 0, max: 15, step: 0.1 }),
       num('Heads: Dämpfung in ms', S.settings.motion.smoothingMs, (v) => set('motion', { smoothingMs: v }), { min: 100, max: 2000, step: 50 }), num('Heads: Höchsttempo (Vollbereiche pro s)', S.settings.motion.maxSpeed, (v) => set('motion', { maxSpeed: v }), { min: 0.05, max: 2, step: 0.05 }), num('Farb-/Goborad frühestens nach Beats', S.settings.wheels.holdBeats, (v) => set('wheels', { holdBeats: v }), { min: 8, max: 256, step: 8 })),
     h('h3', {}, 'Strobe'), form(check('Automatische Strobe- und Blinder-Akzente erlauben (Genres, Peak)', S.settings.accents, (v) => set('accents', v)), num('Dauer von Peak in s', S.settings.autoMix.peakSeconds, (v) => set('autoMix', { peakSeconds: v }), { min: 5, max: 120 })),
-    h('h3', {}, 'Sperre'), form(num('Automatisch sperren nach Minuten', S.settings.editLockMinutes, (v) => set('editLockMinutes', v), { min: 1, max: 240 }), select('Entsperren mit', kind, [['pin', 'PIN'], ['pattern', 'Muster']], (v) => { kind = v; first = null; refresh(); })),
+    h('h3', {}, 'Sperre'), form(num('Automatisch sperren nach Minuten ohne Bedienung (0 = nie)', S.settings.editLockMinutes, (v) => set('editLockMinutes', v), { min: 0, max: 600 }), select('Entsperren mit', kind, [['pin', 'PIN'], ['pattern', 'Muster']], (v) => { kind = v; first = null; refresh(); })),
     kind === 'pin' ? [form(text('Neue PIN (4 bis 8 Ziffern)', '', (v) => { pin = v; }, { inputMode: 'numeric', maxLength: 8 })), h('div', { class: 'buttons' }, btn('PIN ändern', () => save('pin', pin)))]
       : h('div', { class: 'lock' }, h('p', {}, first ? 'Zur Bestätigung noch einmal zeichnen' : 'Neues Muster zeichnen (mindestens 4 Punkte)'), patternPad((c) => { if (!first) { if (c.length < 4) notice('Mindestens 4 Punkte verbinden', 'error'); else first = c; } else if (first === c) { save('pattern', c); return; } else { first = null; notice('Die Muster stimmen nicht überein', 'error'); } refresh(); })));
 }
@@ -99,6 +113,7 @@ on('locked', () => { kind = null; first = null; ownTarget = false; });
 
 export const PAGES = [
   { id: 'music', title: 'Musik & Ruhephasen', render: music },
+  { id: 'output', title: 'DMX / Art-Net', lead: 'Wie die DMX-Werte vom Master zu den Lampen kommen.', render: output },
   { id: 'midi', title: 'MIDI', render: midi },
   { id: 'mobile', title: 'Mobilgeräte', render: mobile },
   { id: 'role', title: 'Rolle', lead: 'Gilt nur für diesen PC. Alle anderen Seiten zeigen die Einstellungen des Masters.', render: role },

@@ -5,7 +5,7 @@ import { statusBar } from './bar.js';
 import { accessGate } from './lock.js';
 import { mobileView } from './mobile.js';
 import { linkView, offlineBanner, roleView } from './role.js';
-import { S, connect, on } from './store.js';
+import { S, connect, emit, on } from './store.js';
 
 const main = document.getElementById('main');
 let view = null;
@@ -18,7 +18,10 @@ const compact = () => {
   return Math.min(w, ht) < 600 || (ht > w && w < 1100) || !S.access.dj;
 };
 
-/** Views are { el, dispose }. Only the edit view offers controls that change the show. */
+/**
+ * Unlocking and looking at the settings are two things: once unlocked, this station may go back and
+ * forth between DJ view and settings until somebody locks it (or nobody touches it for a long time).
+ * Views are { el, dispose }. Only the edit view offers controls that change the show. */
 async function show() {
   const want = S.kind === 'new' ? 'role' : S.kind === 'slave' && !S.online && !S.state ? 'link' : S.access.status !== 'ok' ? `gate-${S.access.status}` : !S.state || !S.show ? 'wait' : editing ? 'edit' : compact() ? 'mobile' : 'dj';
   const key = `${want}-${S.access.dj}-${S.access.cues}`;
@@ -33,14 +36,14 @@ async function show() {
   document.getElementById('bar').hidden = want.startsWith('gate') || want === 'role';
 }
 
-statusBar(document.getElementById('bar'), { isEditing: () => editing });
+statusBar(document.getElementById('bar'), { isEditing: () => editing, toggleView: () => { editing = !editing; show(); emit('view'); } });
 on('state', show);
 on('access', show);
 on('kind', show); on('link', show);
 on('login', (m) => {
   if (!m.ok) return;
   editing = true;
-  show();
+  show(); emit('view');
   if (m.isDefault) notice('Es gilt noch die Standard-PIN 1234. Bitte unter „System“ ändern.', 'warn', 9000);
 });
 on('locked', () => { editing = false; show(); });

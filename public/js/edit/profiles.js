@@ -2,6 +2,7 @@ import { h, notice } from '../dom.js';
 import { S, editSection } from '../store.js';
 import { SPEED_TYPES } from '/shared/ranges.js';
 import { byte, endTest, restValue, sendTest } from './dmx.js';
+import { dropdown } from './dropdown.js';
 import { btn, download, form, num, select, text, upload } from './form.js';
 import { listPage } from './list.js';
 
@@ -82,9 +83,9 @@ function detail(p, set, refresh) {
       return h('div', { class: 'range' },
         h('input', { type: 'number', min: 0, max: 255, value: r.min, 'aria-label': 'von', onchange: (e) => from(byte(e.target.value)) }), '–', h('input', { type: 'number', min: 0, max: 255, value: r.max, 'aria-label': 'bis', onchange: (e) => to(byte(e.target.value)) }),
         h('input', { type: 'text', value: r.label, maxLength: 60, 'aria-label': 'Name', onchange: (e) => change({ label: e.target.value }) }),
-        h('select', { 'aria-label': 'Art', onchange: (e) => change({ type: own[e.target.selectedIndex][0] }) }, own.map(([v, l]) => h('option', { selected: v === r.type }, l))),
+        dropdown(r.type, own, (type) => change({ type }), { label: 'Art' }),
         r.type === 'color' ? h('input', { type: 'color', value: r.color ?? '#ffffff', 'aria-label': 'Farbe', onchange: (e) => change({ color: e.target.value }) }) : null,
-        SPEED_TYPES.includes(r.type) && r.max > r.min ? h('select', { 'aria-label': 'Richtung', onchange: (e) => change({ reverse: e.target.selectedIndex === 1 }) }, h('option', { selected: !r.reverse }, 'langsam → schnell'), h('option', { selected: r.reverse }, 'schnell → langsam')) : null,
+        SPEED_TYPES.includes(r.type) && r.max > r.min ? dropdown(Boolean(r.reverse), [[false, 'langsam → schnell'], [true, 'schnell → langsam']], (reverse) => change({ reverse }), { label: 'Richtung' }) : null,
         probe.address !== null ? [btn('Zeigen', () => send((r.min + r.max) / 2)), btn('von = Testwert', () => from(now())), btn('bis = Testwert', () => to(now()))] : null,
         btn('✕', () => list(i, (l) => l.filter((_, n) => n !== k)), 'icon', { 'aria-label': `Bereich ${r.label} entfernen`, title: 'Bereich entfernen' }));
     };
@@ -93,7 +94,7 @@ function detail(p, set, refresh) {
     const add = () => list(i, (l) => { const min = Math.min(255, Math.max(-1, ...l.map((r) => r.max)) + 1); return [...l, { min, max: Math.min(255, min + 9), label: 'Neu', type: kinds[0][0], color: '#ffffff' }]; });
     const more = control || !DRIVEN.includes(c.type);
     return [h('tr', { class: more ? 'joined' : '' }, h('td', {}, i + 1),
-      h('td', {}, h('select', { 'aria-label': `Funktion Kanal ${i + 1}`, onchange: (e) => channel(i, () => ({ type: CHANNELS[e.target.selectedIndex][0] })) }, CHANNELS.map(([v, l]) => h('option', { selected: v === c.type }, l)))),
+      h('td', {}, dropdown(c.type, CHANNELS, (type) => channel(i, () => ({ type })), { label: `Funktion Kanal ${i + 1}` })),
       h('td', {}, h('input', { type: 'number', min: 0, max: 255, value: c.default, 'aria-label': `Grundwert Kanal ${i + 1}`, onchange: (e) => channel(i, () => ({ default: byte(e.target.value) })) })),
       h('td', {}, h('input', { type: 'text', value: c.label ?? '', 'aria-label': `Notiz Kanal ${i + 1}`, onchange: (e) => channel(i, () => ({ label: e.target.value })) })),
       h('td', {}, p.channels.length > 1 ? btn('Entfernen', () => { stop(); set((x) => ({ ...x, channels: x.channels.filter((_, k) => k !== i) })); }) : null)),

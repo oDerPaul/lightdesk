@@ -1,6 +1,6 @@
 {
   "format": "lightdesk-show",
-  "version": 1,
+  "version": 2,
   "name": "Club 4 Bahnen",
   "room": {
     "frontLabel": "FOH",
@@ -922,9 +922,10 @@
           "min": 0
         },
         "colors": [
-          "#ffffff"
+          "#00d8ff",
+          "#ff10b0"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "sweep",
@@ -974,9 +975,10 @@
           "min": 0
         },
         "colors": [
-          "#00e5ff"
+          "#00e5ff",
+          "#ff00c8"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "fan",
@@ -1079,9 +1081,10 @@
           "min": 0
         },
         "colors": [
-          "#ffffff"
+          "#ffa000",
+          "#ff10b0"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "fan",
@@ -1103,7 +1106,7 @@
       "id": "schwenk",
       "name": "Langsamer Schwenk",
       "hint": "ruhig, für Warm-up",
-      "auto": true,
+      "auto": false,
       "wash": {
         "level": 0.7,
         "light": {
@@ -1235,9 +1238,10 @@
           "min": 0.5
         },
         "colors": [
+          "#ff0a14",
           "#ffffff"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "beat-positions",
@@ -1287,9 +1291,10 @@
           "min": 0
         },
         "colors": [
-          "#00e5ff"
+          "#00e5ff",
+          "#00ff30"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "eight",
@@ -1341,9 +1346,11 @@
           "min": 0.2
         },
         "colors": [
-          "#ffffff"
+          "#00d8ff",
+          "#ffb000",
+          "#ff10b0"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "sweep",
@@ -1526,7 +1533,7 @@
       "name": "White Beams + Red",
       "hint": "filmisches Intro",
       "category": "looks",
-      "auto": true,
+      "auto": false,
       "phrase": 32,
       "wash": {
         "level": 0.35,
@@ -1742,9 +1749,9 @@
         "light": {
           "type": "pulse",
           "direction": "front-back",
-          "beats": 2,
+          "beats": 1,
           "tail": 1,
-          "min": 0.35
+          "min": 0.2
         },
         "colorSource": "fixed",
         "colors": [
@@ -1765,9 +1772,10 @@
         },
         "colorSource": "fixed",
         "colors": [
-          "#ffffff"
+          "#00d8ff",
+          "#ff10b0"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "fan",
@@ -1870,9 +1878,10 @@
         },
         "colorSource": "fixed",
         "colors": [
+          "#00d8ff",
           "#ffffff"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "beat-positions",
@@ -1974,9 +1983,10 @@
         },
         "colorSource": "fixed",
         "colors": [
-          "#ffffff"
+          "#ffffff",
+          "#ff0000"
         ],
-        "colorMode": "static",
+        "colorMode": "cycle",
         "colorBeats": 32,
         "motion": {
           "type": "beat-positions",
@@ -2705,6 +2715,659 @@
         "goboRotation": 0
       },
       "phrase": 16
+    },
+    {
+      "id": "house-lauf",
+      "name": "House Lauflicht",
+      "hint": "Reihen im Takt, weicher Nachlauf",
+      "category": "looks",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "chase",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 2.5,
+          "min": 0.12
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffa000",
+          "#0a28ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0.9,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.35
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff10b0",
+          "#00d8ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "fan",
+          "beats": 16,
+          "size": 0.7,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "techno-puls",
+      "name": "Techno Puls",
+      "hint": "Fläche und Beams wechseln sich ab",
+      "category": "looks",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.12
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00d8ff",
+          "#6a20ff",
+          "#ff10b0"
+        ],
+        "colorMode": "split",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0.9,
+        "light": {
+          "type": "alternate",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.15
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#0030ff",
+          "#ff0010"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "cross-fan",
+          "beats": 16,
+          "size": 0.8,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "amber-blau",
+      "name": "Amber / Blau",
+      "hint": "warm gegen kalt",
+      "category": "looks",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "alternate",
+          "direction": "front-back",
+          "beats": 2,
+          "tail": 1,
+          "min": 0.25
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffa000",
+          "#0a28ff"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0.9,
+        "light": {
+          "type": "wave",
+          "direction": "front-back",
+          "beats": 4,
+          "tail": 1,
+          "min": 0.3
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#0030ff",
+          "#ff9000"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "sweep",
+          "beats": 16,
+          "size": 0.7,
+          "spread": 1,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "gruen-violett",
+      "name": "Grün / Violett",
+      "hint": "Diagonale im Beat",
+      "category": "looks",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "chase",
+          "direction": "diagonal",
+          "beats": 1,
+          "tail": 3,
+          "min": 0.1
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00ff40",
+          "#8020ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0.9,
+        "light": {
+          "type": "chase",
+          "direction": "left-right",
+          "beats": 2,
+          "tail": 1.5,
+          "min": 0.2
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#8020ff",
+          "#00ff40"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "eight",
+          "beats": 32,
+          "size": 0.7,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "w-kontrast",
+      "name": "Schachbrett Rot / Blau",
+      "hint": "zwei Farben tauschen im Beat",
+      "category": "wash",
+      "auto": true,
+      "phrase": 0,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 2,
+          "tail": 1,
+          "min": 0.4
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff0a14",
+          "#0a28ff"
+        ],
+        "colorMode": "checker",
+        "colorBeats": 2
+      },
+      "heads": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8,
+        "motion": {
+          "type": "hold",
+          "beats": 16,
+          "size": 0,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0
+      }
+    },
+    {
+      "id": "w-rueckwelle",
+      "name": "Cyan / Magenta",
+      "hint": "rollt hinten → vorne",
+      "category": "wash",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "wave",
+          "direction": "back-front",
+          "beats": 4,
+          "tail": 1,
+          "min": 0.06
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00d8ff",
+          "#ff10b0"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8,
+        "motion": {
+          "type": "hold",
+          "beats": 16,
+          "size": 0,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0
+      }
+    },
+    {
+      "id": "w-puls",
+      "name": "Flächen-Puls",
+      "hint": "alle Washer auf den Beat",
+      "category": "wash",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0.15
+        },
+        "colorSource": "pool",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8,
+        "motion": {
+          "type": "hold",
+          "beats": 16,
+          "size": 0,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0
+      }
+    },
+    {
+      "id": "w-mitte",
+      "name": "Mitte ↔ Rand",
+      "hint": "öffnet sich im Takt",
+      "category": "wash",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 1,
+        "light": {
+          "type": "pingpong",
+          "direction": "center-out",
+          "beats": 1,
+          "tail": 1.5,
+          "min": 0.08
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffa000",
+          "#0a28ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32
+      },
+      "heads": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8,
+        "motion": {
+          "type": "hold",
+          "beats": 16,
+          "size": 0,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        },
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0
+      }
+    },
+    {
+      "id": "h-faecher-rb",
+      "name": "Fächer Rot / Blau",
+      "hint": "Bahnen in zwei Farben",
+      "category": "heads",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "pulse",
+          "direction": "front-back",
+          "beats": 2,
+          "tail": 1,
+          "min": 0.45
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff0010",
+          "#0030ff"
+        ],
+        "colorMode": "rails",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "fan",
+          "beats": 16,
+          "size": 0.9,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "h-welle-cm",
+      "name": "Beam-Welle",
+      "hint": "Beams rollen durch den Raum",
+      "category": "heads",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "wave",
+          "direction": "front-back",
+          "beats": 4,
+          "tail": 1,
+          "min": 0.1
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00e5ff",
+          "#ff00c8"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "wave",
+          "beats": 16,
+          "size": 0.8,
+          "spread": 1,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "h-kreise-ab",
+      "name": "Kreise Amber / Blau",
+      "hint": "versetzte Kreise",
+      "category": "heads",
+      "auto": true,
+      "phrase": 32,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "chase",
+          "direction": "left-right",
+          "beats": 2,
+          "tail": 1.5,
+          "min": 0.25
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ff9000",
+          "#0030ff"
+        ],
+        "colorMode": "rows",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "circle",
+          "beats": 16,
+          "size": 0.7,
+          "spread": 1,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
+    },
+    {
+      "id": "h-schach",
+      "name": "Beam-Schachbrett",
+      "hint": "Reihen und Bahnen im Wechsel",
+      "category": "heads",
+      "auto": true,
+      "phrase": 16,
+      "fade": null,
+      "wash": {
+        "level": 0,
+        "light": {
+          "type": "static",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#ffffff"
+        ],
+        "colorMode": "static",
+        "colorBeats": 8
+      },
+      "heads": {
+        "level": 1,
+        "light": {
+          "type": "alternate",
+          "direction": "front-back",
+          "beats": 1,
+          "tail": 1,
+          "min": 0
+        },
+        "colorSource": "fixed",
+        "colors": [
+          "#00ff30",
+          "#ff00c8",
+          "#00e5ff"
+        ],
+        "colorMode": "cycle",
+        "colorBeats": 32,
+        "gobo": "",
+        "goboSpin": 0,
+        "goboRotation": 0,
+        "motion": {
+          "type": "cross-fan",
+          "beats": 32,
+          "size": 0.8,
+          "spread": 0.5,
+          "mirror": true,
+          "pan": 0,
+          "tilt": 0
+        }
+      }
     }
   ],
   "overlays": [
@@ -2884,6 +3547,20 @@
       "level": 1,
       "color": "#ffd9a0",
       "heads": true
+    },
+    {
+      "id": "headlight",
+      "name": "Headlight",
+      "type": "headlight",
+      "mode": "toggle",
+      "timeout": 20,
+      "fadeIn": 400,
+      "fadeOut": 1500,
+      "level": 1,
+      "color": "#ffffff",
+      "restLevel": 0.35,
+      "pan": 0,
+      "tilt": 0
     },
     {
       "id": "discokugel",
@@ -3421,25 +4098,33 @@
       "calm": {},
       "auto": null,
       "id": "mix",
-      "name": "MIX"
+      "name": "MIX",
+      "groove": 0.45
     },
     {
-      "fade": 6,
-      "speed": 0.6,
-      "size": 0.8,
+      "fade": 3,
+      "speed": 0.9,
+      "size": 0.9,
       "tempo": 1,
-      "phrase": 32,
+      "phrase": 16,
       "flash": 1,
       "peakStrobe": true,
       "programs": [
         "house-groove",
+        "house-lauf",
+        "w-schachbrett",
+        "techno-puls",
         "red-blue",
-        "deep-blue",
+        "h-faecher-rb",
         "cyber",
-        "w-welle-laengs",
+        "w-rueckwelle",
+        "amber-blau",
         "h-kreuz",
-        "x-welle",
-        "schwenk"
+        "w-matrix",
+        "faecher",
+        "w-mitte",
+        "gegenlauf",
+        "h-welle-cm"
       ],
       "accent": {
         "on": "none",
@@ -3457,7 +4142,8 @@
         "maxBass": 1
       },
       "id": "house",
-      "name": "HOUSE / TECHNO"
+      "name": "HOUSE / TECHNO",
+      "groove": 0.5
     },
     {
       "fade": 8,
@@ -3489,7 +4175,8 @@
         "maxBass": 0.6
       },
       "id": "dnb-chill",
-      "name": "DnB CHILL"
+      "name": "DnB CHILL",
+      "groove": 0.15
     },
     {
       "fade": 1,
@@ -3513,11 +4200,11 @@
       },
       "calm": {
         "holdSeconds": 2,
-        "motionSpeed": 0,
+        "motionSpeed": 0.1,
         "washLevel": 0.12,
         "beams": 2,
         "breakSeconds": 12,
-        "breakBeams": 1,
+        "breakBeams": 2,
         "dropBeats": 4
       },
       "auto": {

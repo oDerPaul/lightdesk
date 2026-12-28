@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Gatekeeper, accessToken, assertSecret, hashSecret, sameText } from './auth.js';
 import { ArtNetOutput } from './artnet.js';
 import { GAIN_MAX } from '../shared/beat-detector.js';
+import { UsbDmxOutput, listPorts } from './usbdmx.js';
 import { AudioSources } from './audio-sources.js';
 import { assertOtherPc, parseNode } from './node.js';
 import { Engine, startLoop } from './engine.js';
@@ -63,8 +64,11 @@ export class App {
     this.accessGate = new Gatekeeper(system.accessKey);
     const runtime = this.store.load('state', parseRuntime, () => parseRuntime());
     this.engine = new Engine({ show: this.show, settings: this.settings, runtime });
-    this.output = new ArtNetOutput({ ...this.settings.artnet, enabled: artnet && this.settings.artnet.enabled });
-    this.artnetAllowed = artnet;
+    this.outputAllowed = artnet;
+    this.output = new ArtNetOutput(this.outputs().artnet);
+    this.usb = new UsbDmxOutput(this.outputs().usb);
+    this.serial = [];
+    this.findPorts();
     this.networks = networks();
 
     this.schedule = new Schedule(system.schedule, runtime);
@@ -86,10 +90,10 @@ export class App {
     if (midi) this.midi.start();
     let failed = '';
     this.loop = startLoop((now) => {
-      try { this.output.send(this.engine.tick(now)); failed = ''; } catch (e) {
+      try { this.transmit(this.engine.tick(now)); failed = ''; } catch (e) {
         // Keep the rig alive with the last complete frame, but say so (once per error).
         if (failed !== e.message) { console.error('[engine]', e); failed = e.message; }
-        this.output.send(this.engine.universes);
+        this.transmit(this.engine.universes);
       }
     });
     this.timers = [
@@ -99,6 +103,21 @@ export class App {
       setInterval(() => this.recordHistory(), STEP_MS),
       setInterval(() => this.updateSchedule(), 1000),
     ];
+  }
+
+  /** Which outputs are in use, from the settings. */
+  outputs() {
+    const { output, artnet, usb } = this.settings; const on = this.outputAllowed && artnet.enabled;
+    return { artnet: { ...artnet, enabled: on && output !== 'usb' }, usb: { ...usb, enabled: on && output !== 'artnet' } };
+  }
+
+  transmit(universes) { this.output.send(universes); this.usb.send(universes); }
+
+  async findPorts() {
+    const found = await listPorts();
+    if (this.closed || JSON.stringify(found) === JSON.stringify(this.serial)) return;
+    this.serial = found;
+    this.broadcast(this.configMessage());
   }
 
   /** Follows the opening hours. Called every second and after every change to the plan. */
@@ -166,7 +185,7 @@ export class App {
     const now = this.wallClock();
     const { phase, closed, end, nextStart, warning } = this.plan;
     return { t: 'state', ...this.engine.state(), plan: { phase, closed, nextStart, warning, remaining: end && end - now, extend: this.schedule.config.extendMinutes }, audio: this.audioState(), slaves: this.slaves(), hadSlave: this.hadSlave,
-      artnet: { enabled: this.output.config.enabled, error: this.output.problem } };
+      artnet: { enabled: this.output.config.enabled, error: this.output.problem }, usb: { enabled: this.usb.config.enabled, error: this.usb.problem } };
   }
 
   slaves() { return [...this.clients.values()].filter((c) => c.role === 'signal' && c.ready).length; }
@@ -178,7 +197,7 @@ export class App {
   }
 
   health() {
-    return { ok: true, role: this.node.role, frames: this.loop.stats.frames, lateFrames: this.loop.stats.late, artnetPackets: this.output.frames, artnetError: this.output.problem, stations: this.stations(), slaves: this.slaves() };
+    return { ok: true, role: this.node.role, frames: this.loop.stats.frames, lateFrames: this.loop.stats.late, artnetPackets: this.output.frames, artnetError: this.output.problem, usbPackets: this.usb.frames, usbError: this.usb.problem, stations: this.stations(), slaves: this.slaves() };
   }
 
   /** Without the second line of a slave, which only carries its music analysis. */
@@ -188,7 +207,7 @@ export class App {
     return { t: 'config', rev: this.rev, node: { role: this.node.role, ...this.node.master }, port: this.port, show: this.show, settings: this.settings, schedule: this.schedule.config,
       midi: { available: this.midi.available, ports: this.midi.ports, learning: this.midi.learning && { action: this.midi.learning.action, target: this.midi.learning.target }, ...this.midi.config },
       conflicts: patchConflicts(this.show),
-      canUndo: this.undo.length > 0, presets: this.listPresets(), shows: this.files.list(), backups: this.files.backups(), activeShow: this.activeShow, dirty: this.dirty, secretType: this.gate.auth.type, hasAccessKey: Boolean(this.accessGate.auth), networks: this.networks };
+      canUndo: this.undo.length > 0, presets: this.listPresets(), shows: this.files.list(), backups: this.files.backups(), activeShow: this.activeShow, dirty: this.dirty, secretType: this.gate.auth.type, hasAccessKey: Boolean(this.accessGate.auth), networks: this.networks, serial: this.serial };
   }
 
   systemMessage() {
@@ -279,6 +298,7 @@ export class App {
     ws.on('error', (e) => console.error(`[ws] ${address}: ${e.message}`));
     ws.on('message', (raw) => {
       client.alive = true;
+      if (client.edit && !/^\{"t":"(audio|ping|hold)"/.test(raw)) client.lastEdit = Date.now(); // every touch counts, also in the DJ view
       let msg = null;
       const refuse = (e) => this.send(client, { t: 'ack', id: msg?.id ?? null, ok: false, error: e.message });
       try {
@@ -306,7 +326,7 @@ export class App {
       if (!c.alive) { c.ws.terminate(); continue; }
       c.alive = false;
       c.ws.ping();
-      if (c.edit && now - c.lastEdit > this.settings.editLockMinutes * 60_000) this.lock(c);
+      if (c.edit && this.settings.editLockMinutes && now - c.lastEdit > this.settings.editLockMinutes * 60_000) this.lock(c);
     }
     this.system = this.monitor.read();
     this.broadcast(this.systemMessage());
@@ -316,7 +336,8 @@ export class App {
       this.output.refresh();
       this.broadcast(this.configMessage());
     }
-    if (this.output.problem !== this.lastProblem) { this.lastProblem = this.output.problem; this.stateChanged(); }
+    const problem = `${this.output.problem}|${this.usb.problem}`;
+    if (problem !== this.lastProblem) { this.lastProblem = problem; this.stateChanged(); }
   }
 
   stopLearning(client) {
@@ -448,6 +469,7 @@ export class App {
   edit(client, m) {
     switch (m.op) {
       case 'touch': return undefined;
+      case 'ports': return this.findPorts();
       case 'section': {
         if (!SHOW_SECTIONS.includes(m.section)) throw new Error('Unbekannter Bereich');
         this.assertFresh(m);
@@ -477,7 +499,8 @@ export class App {
         this.saveSystem();
         this.engine.setSettings(this.settings);
         this.selectAudio();
-        this.output.configure({ ...this.settings.artnet, enabled: this.artnetAllowed && this.settings.artnet.enabled });
+        this.output.configure(this.outputs().artnet);
+        this.usb.configure(this.outputs().usb);
         this.rev++;
         for (const c of this.clients.values()) this.admit(c);
         this.broadcast(this.configMessage());
@@ -592,15 +615,16 @@ export class App {
   }
 
   async close() {
+    this.closed = true;
     this.loop.stop();
     this.midi.stop();
     this.timers.forEach(clearInterval);
     clearTimeout(this.runtimeSave);
     this.store.save('state', this.runtime());
-    try { this.output.send(this.engine.shutdown()); } catch (e) { console.error('[engine]', e); }
+    try { const dark = this.engine.shutdown(); this.output.send(dark); await this.usb.finish(dark); } catch (e) { console.error('[engine]', e); }
     await this.store.flush();
     await new Promise((r) => setTimeout(r, 50)); // let the last UDP frame leave
-    this.output.close();
+    this.output.close(); this.usb.close();
     for (const c of this.clients.values()) c.ws.terminate();
   }
 }

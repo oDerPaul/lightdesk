@@ -13,4 +13,4 @@ export const POOL_DEFAULT = ['cyan', 'blau', 'magenta'];
 
 /** Tabs of the DJ screen; each one fits on the screen without scrolling. */
 export const CATEGORIES = [['combo', 'Kombi'], ['looks', 'Farbwelten'], ['wash', 'Washer'], ['heads', 'Heads'], ['white', 'Weiß']];
-export const PER_CATEGORY = 12;
+export const PER_CATEGORY = 16;

@@ -22,6 +22,6 @@ export function resolveOutput({ targets, bindIp }, nets = networks()) {
   return {
     bindIp: card ? bindIp : '',
     targets: [...new Set(targets.map((t) => (t === 'auto' ? card?.broadcast ?? '255.255.255.255' : t)))],
-    warning: bindIp && !card ? `Netzwerkkarte ${bindIp} gibt es an diesem PC nicht. Bitte unter System neu wählen.` : null,
+    warning: bindIp && !card ? `Netzwerkkarte ${bindIp} gibt es an diesem PC nicht. Bitte unter DMX / Art-Net neu wählen.` : null,
   };
 }
